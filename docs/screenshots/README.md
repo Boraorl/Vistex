@@ -1,14 +1,20 @@
 # Screenshots
 
-Demo captures for the root README (~1600px). Prefer Dark theme.
+Demo captures for the root README (~1600×1000, Dark theme).
 
-| File | Screen |
-|------|--------|
-| `home.jpg` | Home — hero (scroll/capture lower section for heatmap strip if needed) |
-| `heatmap.jpg` | Home / heatmap view |
-| `portfolio.png` | Portfolio analytics |
-| `asset.png` | Asset detail |
-| `news.png` | News list |
+| File | What it shows |
+|------|----------------|
+| `home.jpg` | Home — hero viewport only (not the heatmap) |
+| `heatmap.jpg` | Market Heatmap section (element capture from home) |
+| `portfolio.png` | Portfolio analytics with holdings |
+| `asset.png` | Asset detail (price, freshness, chart) |
+| `news.png` | News list (Importance filters) |
 | `calendar.png` | Economic calendar |
+
+Recapture (stack must be up on `:3000` / `:5080`):
+
+```bash
+node frontend/scripts/capture-screenshots.mjs
+```
 
 Walkthrough: [docs/DEMO.md](../DEMO.md).
