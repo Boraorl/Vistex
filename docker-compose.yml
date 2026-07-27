@@ -1,0 +1,79 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vistex-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-vistex}
+      POSTGRES_USER: ${POSTGRES_USER:-vistex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vistex}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - vistex_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vistex} -d ${POSTGRES_DB:-vistex}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: vistex-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - vistex_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: src/Vistex.Api/Dockerfile
+    container_name: vistex-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:5080
+      ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=${POSTGRES_DB:-vistex};Username=${POSTGRES_USER:-vistex};Password=${POSTGRES_PASSWORD:-vistex}
+      Redis__ConnectionString: redis:6379
+    ports:
+      - "5080:5080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5080/health"]
+      interval: 15s
+      timeout: 5s
+      start_period: 45s
+      retries: 5
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:5080}
+    container_name: vistex-frontend
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:5080}
+    ports:
+      - "3000:3000"
+
+volumes:
+  vistex_postgres_data:
+  vistex_redis_data:
