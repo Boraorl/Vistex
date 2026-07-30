@@ -8,10 +8,7 @@ using Vistex.Domain.Enums;
 
 namespace Vistex.Application.Market.Services;
 
-/// <summary>
-/// BFF-style aggregation over existing services — no new persistence / event bus.
-/// Summary only: do not grow into a full asset page payload.
-/// </summary>
+/// <summary>Aggregates quote/news/calendar/portfolio signals into a summary read-model.</summary>
 public sealed class AssetIntelligenceService(
     IQuoteService quoteService,
     INewsService newsService,

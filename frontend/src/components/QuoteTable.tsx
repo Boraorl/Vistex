@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { Reveal } from "@/components/Reveal";
-import { getQuoteFreshness } from "@/lib/freshness";
+import { getQuoteFreshness, formatFreshnessChip } from "@/lib/freshness";
 import type { Quote } from "@/lib/types";
 import { formatPercent, formatPrice } from "@/lib/format";
 
@@ -24,7 +24,6 @@ export function QuoteTable({ quotes, emptyMessage, loading }: Props) {
   }, []);
 
   if (quotes.length === 0) {
-    // Never flash empty placeholders while data is still arriving or briefly missing.
     if (loading || !emptyMessage) {
       return null;
     }
@@ -83,8 +82,11 @@ export function QuoteTable({ quotes, emptyMessage, loading }: Props) {
                 </td>
                 <td className="num">
                   {fresh ? (
-                    <span className={`quote-fresh quote-fresh--${fresh.tone}`}>
-                      {fresh.label}
+                    <span
+                      className={`quote-fresh quote-fresh--${fresh.tone}`}
+                      title={`Capability ${fresh.capability}`}
+                    >
+                      {formatFreshnessChip(fresh)}
                     </span>
                   ) : (
                     "—"

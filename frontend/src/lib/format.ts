@@ -1,5 +1,7 @@
 export function formatPrice(price: number, currency: string): string {
-  const fractionDigits = price >= 100 ? 2 : price >= 1 ? 4 : 6;
+  const abs = Math.abs(price);
+  // Prefer 2dp for money-sized figures; finer only for sub-unit quotes (crypto dust, etc.).
+  const fractionDigits = abs === 0 || abs >= 100 ? 2 : abs >= 1 ? 4 : 6;
 
   try {
     return new Intl.NumberFormat("en-US", {
@@ -10,6 +12,20 @@ export function formatPrice(price: number, currency: string): string {
     }).format(price);
   } catch {
     return `${price.toFixed(fractionDigits)} ${currency}`;
+  }
+}
+
+/** Portfolio / P&L money — always 2 decimal places (never 6dp on negatives). */
+export function formatMoney(amount: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch {
+    return `${amount.toFixed(2)} ${currency}`;
   }
 }
 

@@ -2,12 +2,7 @@ using Vistex.Domain.Common;
 
 namespace Vistex.Domain.Market;
 
-/// <summary>
-/// One aggregated close price per symbol per UTC minute. Intentionally lossy —
-/// this is a chart-quality history, not a tick-by-tick ledger. A tick landing in
-/// an existing minute overwrites the close instead of appending a new row, so the
-/// table grows with (symbols × elapsed minutes), not with ingestion frequency.
-/// </summary>
+/// <summary>One close price per symbol per UTC minute (last tick wins).</summary>
 public sealed class PriceHistoryPoint : Entity
 {
     public string Symbol { get; private set; } = string.Empty;

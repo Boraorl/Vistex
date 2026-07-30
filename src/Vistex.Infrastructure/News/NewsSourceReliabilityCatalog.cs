@@ -22,10 +22,18 @@ public static class NewsSourceReliabilityCatalog
         ["MarketWatch"] = 0.80m,
         ["Yahoo Finance"] = 0.75m,
         ["NPR Business"] = 0.78m,
+        ["Benzinga"] = 0.74m,
+        ["Fortune"] = 0.82m,
+        ["OilPrice"] = 0.72m,
         ["CoinDesk"] = 0.80m,
         ["The Block"] = 0.78m,
         ["Cointelegraph"] = 0.72m,
         ["Decrypt"] = 0.70m,
+        ["CryptoSlate"] = 0.70m,
+        ["Bitcoin Magazine"] = 0.72m,
+        ["Anadolu Ajansı Ekonomi"] = 0.88m,
+        ["Dünya Gazetesi"] = 0.82m,
+        ["Doviz.com"] = 0.72m,
     };
 
     public static decimal For(string? source)

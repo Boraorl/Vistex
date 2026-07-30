@@ -104,17 +104,37 @@ public sealed class NewsArticle : Entity
         Touch();
     }
 
-    /// <summary>Fills ImageUrl only when missing — used for RSS/backfill without wiping a better source.</summary>
+    /// <summary>
+    /// Fills ImageUrl when missing, or upgrades a known tiny thumb to a larger URL from RSS.
+    /// </summary>
     public bool TrySetImageUrl(string? imageUrl)
     {
-        if (!string.IsNullOrWhiteSpace(ImageUrl) || string.IsNullOrWhiteSpace(imageUrl))
+        if (string.IsNullOrWhiteSpace(imageUrl))
         {
             return false;
         }
 
-        ImageUrl = imageUrl.Trim();
-        Touch();
-        return true;
+        var next = imageUrl.Trim();
+        if (string.IsNullOrWhiteSpace(ImageUrl))
+        {
+            ImageUrl = next;
+            Touch();
+            return true;
+        }
+
+        var currentIsTiny = ImageUrl.Contains("/Cw160h90", StringComparison.OrdinalIgnoreCase)
+            || ImageUrl.Contains("_108x81", StringComparison.OrdinalIgnoreCase);
+        var nextIsTiny = next.Contains("/Cw160h90", StringComparison.OrdinalIgnoreCase)
+            || next.Contains("_108x81", StringComparison.OrdinalIgnoreCase);
+
+        if (currentIsTiny && !nextIsTiny && !string.Equals(ImageUrl, next, StringComparison.Ordinal))
+        {
+            ImageUrl = next;
+            Touch();
+            return true;
+        }
+
+        return false;
     }
 
     public bool ClearImageUrl()
@@ -151,6 +171,27 @@ public sealed class NewsArticle : Entity
         SourceReliability = Clamp01(sourceReliability);
         EnrichmentAt = DateTimeOffset.UtcNow;
         Touch();
+    }
+
+    /// <summary>
+    /// Links this row under an earlier canonical so the feed shows one card with coverage.
+    /// Only allowed on currently-canonical articles (no chains).
+    /// </summary>
+    public bool MarkAsDuplicateOf(Guid canonicalId)
+    {
+        if (canonicalId == Guid.Empty || canonicalId == Id)
+        {
+            return false;
+        }
+
+        if (DuplicateOfId is not null)
+        {
+            return false;
+        }
+
+        DuplicateOfId = canonicalId;
+        Touch();
+        return true;
     }
 
     private static decimal Clamp01(decimal value)

@@ -16,11 +16,7 @@ const STROKE = 22;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-/**
- * Dependency-free SVG donut — one stroked circle per slice, offset by cumulative
- * percentage so far. Same "no charting library" philosophy as PriceChart: keeps
- * the bundle light and lets each ring inherit the site's own palette/theme.
- */
+/** Dependency-free SVG donut — one stroked circle per slice, offset by cumulative percentage. */
 export function AllocationDonut({ title, slices, baseCurrency, formatValue, colorFor }: Props) {
   const segments = useMemo(() => {
     let cumulativePercent = 0;

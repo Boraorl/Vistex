@@ -19,9 +19,7 @@ type ThemeValue = {
 const ThemeContext = createContext<ThemeValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  // Always start as "dark" on both server and the client's first React render so
-  // the provider tree itself never hydrates mismatched. The real preference is
-  // applied once after mount (the head script already painted the correct theme).
+  // Start as "dark" to avoid hydration mismatch; real preference applies after mount.
   const [theme, setThemeState] = useState<Theme>("dark");
   const [ready, setReady] = useState(false);
 

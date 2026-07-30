@@ -45,6 +45,17 @@ public sealed class FedRuleTests
     }
 
     [Fact]
+    public void Ignores_boj_rates_for_btc()
+    {
+        var points = _rule.Evaluate(
+            RuleTestHelpers.Asset("BTCUSD"),
+            RuleTestHelpers.Evt("JPY", "BOJ Policy Rate", EconomicImpact.High, EconomicEventType.Rates),
+            DateTimeOffset.UtcNow);
+
+        Assert.Equal(0, points);
+    }
+
+    [Fact]
     public void Ignores_non_rates()
     {
         var points = _rule.Evaluate(

@@ -9,7 +9,7 @@ public sealed class NewsSymbolEnrichmentWorker(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         // Let news ingest settle first.
-        await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken);
+        await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken);
 
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -17,7 +17,8 @@ public sealed class NewsSymbolEnrichmentWorker(
             {
                 using var scope = scopeFactory.CreateScope();
                 var enrichment = scope.ServiceProvider.GetRequiredService<INewsSymbolEnrichmentService>();
-                await enrichment.EnrichPendingAsync(80, stoppingToken);
+                // Larger batches after catalog/extractor fixes so false tags are rewritten quickly.
+                await enrichment.EnrichPendingAsync(200, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -28,7 +29,7 @@ public sealed class NewsSymbolEnrichmentWorker(
                 logger.LogWarning(ex, "News symbol enrichment cycle failed");
             }
 
-            await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken);
+            await Task.Delay(TimeSpan.FromSeconds(45), stoppingToken);
         }
     }
 }

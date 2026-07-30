@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Vistex.Application.News.Dtos;
+using Vistex.Application.News.Filtering;
 using Vistex.Application.News.Interfaces;
 using Vistex.Domain.News;
 using Vistex.Infrastructure.Persistence;
@@ -68,6 +69,7 @@ public sealed class NewsReader(
         var selected = articles
             .Where(a => !NewsPublisherPolicy.IsHiddenFromFeed(a.Source))
             .Where(a => NewsPublisherPolicy.IsListableUrl(a.Url))
+            .Where(a => TurkishFinanceNewsFilter.ShouldIngest(a.Source, a.Title, a.Summary))
             .Take(limit)
             .ToList();
 
@@ -107,7 +109,10 @@ public sealed class NewsReader(
             })
             .ToListAsync(cancellationToken);
 
-        pool = pool.Where(a => NewsPublisherPolicy.IsListableUrl(a.Url)).ToList();
+        pool = pool
+            .Where(a => NewsPublisherPolicy.IsListableUrl(a.Url))
+            .Where(a => TurkishFinanceNewsFilter.ShouldIngest(a.Source, a.Title, a.Summary))
+            .ToList();
 
         var selected = new List<(
             Guid Id,
@@ -179,6 +184,7 @@ public sealed class NewsReader(
             .ToListAsync(cancellationToken);
         var entityById = entities.ToDictionary(a => a.Id);
         var imageById = selected.ToDictionary(s => s.Id, s => s.ImageUrl);
+        var symbolsById = await LoadSymbolsAsync(idList, cancellationToken);
 
         return selected
             .OrderByDescending(a => a.PublishedAt)
@@ -187,6 +193,7 @@ public sealed class NewsReader(
                 var entity = entityById[a.Id];
                 var dups = coverage.GetValueOrDefault(a.Id) ?? [];
                 var (sourceCount, alsoReportedBy) = NewsCoverageBuilder.Build(a.Source, dups);
+                var symbols = symbolsById.GetValueOrDefault(a.Id);
                 return new NewsArticleDto(
                     entity.Id,
                     entity.Title,
@@ -203,7 +210,8 @@ public sealed class NewsReader(
                     entity.CategoryConfidence,
                     entity.ImportanceConfidence,
                     entity.SentimentConfidence,
-                    entity.SourceReliability);
+                    entity.SourceReliability,
+                    symbols);
             })
             .ToList();
     }
@@ -278,6 +286,9 @@ public sealed class NewsReader(
         var coverage = await LoadDuplicateRefsAsync(
             selected.Select(a => a.Id).ToList(),
             cancellationToken);
+        var symbolsById = await LoadSymbolsAsync(
+            selected.Select(a => a.Id).ToList(),
+            cancellationToken);
 
         return selected
             .Select(a =>
@@ -300,7 +311,8 @@ public sealed class NewsReader(
                     a.CategoryConfidence,
                     a.ImportanceConfidence,
                     a.SentimentConfidence,
-                    a.SourceReliability);
+                    a.SourceReliability,
+                    symbolsById.GetValueOrDefault(a.Id));
             })
             .ToList();
     }
@@ -366,6 +378,7 @@ public sealed class NewsReader(
         var coverage = await LoadDuplicateRefsAsync([article.Id], cancellationToken);
         var dups = coverage.GetValueOrDefault(article.Id) ?? [];
         var (sourceCount, alsoReportedBy) = NewsCoverageBuilder.Build(article.Source, dups);
+        var symbolsById = await LoadSymbolsAsync([article.Id], cancellationToken);
 
         return new NewsArticleDetailDto(
             article.Id,
@@ -384,7 +397,36 @@ public sealed class NewsReader(
             article.CategoryConfidence,
             article.ImportanceConfidence,
             article.SentimentConfidence,
-            article.SourceReliability);
+            article.SourceReliability,
+            symbolsById.GetValueOrDefault(article.Id));
+    }
+
+    private async Task<Dictionary<Guid, IReadOnlyList<string>>> LoadSymbolsAsync(
+        IReadOnlyList<Guid> articleIds,
+        CancellationToken cancellationToken)
+    {
+        var result = new Dictionary<Guid, IReadOnlyList<string>>();
+        if (articleIds.Count == 0)
+        {
+            return result;
+        }
+
+        var rows = await dbContext.NewsArticleSymbols
+            .AsNoTracking()
+            .Where(s => articleIds.Contains(s.NewsArticleId))
+            .Select(s => new { s.NewsArticleId, s.Symbol })
+            .ToListAsync(cancellationToken);
+
+        foreach (var group in rows.GroupBy(r => r.NewsArticleId))
+        {
+            result[group.Key] = group
+                .Select(r => r.Symbol)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        return result;
     }
 
     private async Task<Dictionary<Guid, List<(string Source, string Url, DateTimeOffset PublishedAt)>>> LoadDuplicateRefsAsync(

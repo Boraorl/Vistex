@@ -39,6 +39,7 @@ public static class DependencyInjection
 
         services.AddScoped<IPortfolioService, PortfolioService>();
         services.AddScoped<IPortfolioPerformanceService, PortfolioPerformanceService>();
+        services.AddScoped<IPortfolioBookCalendarService, PortfolioBookCalendarService>();
 
         RegisterCalendarRelevanceRules(services);
         services.AddSingleton<RelevanceScoringEngine>();
@@ -68,6 +69,7 @@ public static class DependencyInjection
         services.TryAddSingleton<ILatestQuoteReader, EmptyLatestQuoteReader>();
         services.TryAddSingleton<IChartCache, NullChartCache>();
         services.TryAddSingleton<ICryptoChartProvider, NullCryptoChartProvider>();
+        services.TryAddSingleton<IMarketHistoryChartProvider, NullMarketHistoryChartProvider>();
         services.TryAddSingleton<IPriceHistoryStore, NullPriceHistoryStore>();
         services.TryAddSingleton<IAssetProfileProvider, NullAssetProfileProvider>();
         services.TryAddSingleton<IEconomicCalendarProvider, NullEconomicCalendarProvider>();

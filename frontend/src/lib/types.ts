@@ -127,6 +127,33 @@ export type EconomicEventsResponse = {
   data: EconomicEvent[];
 };
 
+export type BookHoldingHit = {
+  symbol: string;
+  relevance: number;
+  weightPercent: number;
+};
+
+export type BookRelatedEvent = {
+  id: string;
+  when: string;
+  currency: string;
+  title: string;
+  impact: EconomicImpact | string;
+  eventType?: EconomicEventType | string | null;
+  bookImpact: number;
+  coveredWeightPercent: number;
+  channel: "direct" | "quote-macro" | "risk-beta" | string;
+  holdingHits: BookHoldingHit[];
+  affectedSymbols?: string[] | null;
+  forecast?: string | null;
+  previous?: string | null;
+  actual?: string | null;
+};
+
+export type BookRelatedEventsResponse = {
+  data: BookRelatedEvent[];
+};
+
 export type NewsSourceRef = {
   source: string;
   url: string;
@@ -154,6 +181,7 @@ export type NewsArticle = {
   importanceConfidence?: number | null;
   sentimentConfidence?: number | null;
   sourceReliability?: number | null;
+  symbols?: string[] | null;
 };
 
 export type NewsProviderHealth = {

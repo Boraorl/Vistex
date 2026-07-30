@@ -13,39 +13,47 @@ public sealed record NewsTaxonomyResult(
 
 /// <summary>
 /// Rule-based category / importance / sentiment for canonical headlines.
-/// Confidences are 0–1 and stored for future rule-engine iteration (not required by UI today).
+/// Confidences are 0–1.
 /// </summary>
 public static class NewsTaxonomyClassifier
 {
     private static readonly string[] MacroKeywords =
     [
         "fed", "fomc", "ecb", "boj", "rate hike", "rate cut", "interest rate", "cpi", "inflation",
-        "gdp", "nfp", "payroll", "treasury", "central bank", "recession", "stimulus", "tariff"
+        "gdp", "nfp", "payroll", "treasury", "central bank", "recession", "stimulus", "tariff",
+        // TR macro (BIST / TRY related coverage)
+        "tcmb", "tüfe", "tufe", "enflasyon", "faiz kararı", "faiz karari", "merkez bankası", "merkez bankasi",
+        "tüik", "tuik", "bütçe", "butce", "cari açık", "cari acik",
     ];
 
     private static readonly string[] CryptoKeywords =
     [
-        "bitcoin", "ethereum", "crypto", "blockchain", "token", "defi", "nft", "stablecoin", "btc", "eth", "solana"
+        "bitcoin", "ethereum", "crypto", "blockchain", "token", "defi", "nft", "stablecoin", "btc", "eth", "solana",
+        "kripto", "bitcoin",
     ];
 
     private static readonly string[] FxKeywords =
     [
-        "forex", "currency", "dollar", "euro", "yen", "sterling", "exchange rate", "usd/", "eur/", "gbp/"
+        "forex", "currency", "dollar", "euro", "yen", "sterling", "exchange rate", "usd/", "eur/", "gbp/",
+        "dolar", "döviz", "doviz", "kur", "usd/try", "eur/try",
     ];
 
     private static readonly string[] CommodityKeywords =
     [
-        "oil", "crude", "brent", "wti", "gold", "silver", "copper", "wheat", "commodity", "bullion"
+        "oil", "crude", "brent", "wti", "gold", "silver", "copper", "wheat", "commodity", "bullion",
+        "altın", "altin", "gümüş", "gumus", "petrol", "brent",
     ];
 
     private static readonly string[] EquityKeywords =
     [
-        "stock", "shares", "earnings", "nasdaq", "s&p", "dow", "ipo", "guidance", "revenue", "eps"
+        "stock", "shares", "earnings", "nasdaq", "s&p", "dow", "ipo", "guidance", "revenue", "eps",
+        "borsa", "bist", "hisse", "bist 100", "bist100", "getiri", "bilanço", "bilanco", "net kâr", "net kar",
     ];
 
     private static readonly string[] HighKeywords =
     [
-        "fed", "fomc", "ecb", "rate decision", "emergency", "crash", "bailout", "default", "war", "cpi", "nfp"
+        "fed", "fomc", "ecb", "rate decision", "emergency", "crash", "bailout", "default", "war", "cpi", "nfp",
+        "tcmb", "faiz kararı", "faiz karari", "enflasyon", "tüfe",
     ];
 
     private static readonly string[] LowKeywords =
@@ -71,6 +79,14 @@ public static class NewsTaxonomyClassifier
         ["Cointelegraph"] = NewsCategories.Crypto,
         ["Decrypt"] = NewsCategories.Crypto,
         ["The Block"] = NewsCategories.Crypto,
+        ["CryptoSlate"] = NewsCategories.Crypto,
+        ["Bitcoin Magazine"] = NewsCategories.Crypto,
+        ["Benzinga"] = NewsCategories.Equity,
+        ["Fortune"] = NewsCategories.Equity,
+        ["OilPrice"] = NewsCategories.Commodity,
+        ["Anadolu Ajansı Ekonomi"] = NewsCategories.Macro,
+        ["Dünya Gazetesi"] = NewsCategories.Equity,
+        ["Doviz.com"] = NewsCategories.Fx,
     };
 
     public static NewsTaxonomyResult Classify(
@@ -141,8 +157,9 @@ public static class NewsTaxonomyClassifier
             {
                 scores[NewsCategories.Commodity] += 3;
             }
-            else if (upper.Length is >= 1 and <= 5 && upper.All(char.IsLetter))
+            else if (upper.Length is >= 1 and <= 6 && upper.All(char.IsLetter))
             {
+                // US tickers + BIST codes (e.g. THYAO, GARAN).
                 scores[NewsCategories.Equity] += 1;
             }
         }

@@ -90,6 +90,35 @@ public sealed class RelatedCalendarEngineScoringTests
     }
 
     [Fact]
+    public void Btc_rejects_boj_policy_rate_despite_high_impact()
+    {
+        var engine = CreateEngine();
+        var now = DateTimeOffset.UtcNow;
+        var result = engine.Score(
+            Asset("BTCUSD"),
+            Evt("JPY", "BOJ Policy Rate", EconomicImpact.High, EconomicEventType.Rates, now.AddHours(2)),
+            now);
+
+        Assert.DoesNotContain("FedRule", result.MatchedRules);
+        Assert.DoesNotContain("CurrencyMatch", result.MatchedRules);
+        Assert.True(result.Relevance < 55, $"BOJ must not qualify for BTC book; score={result.Relevance} rules={string.Join(',', result.MatchedRules)}");
+    }
+
+    [Fact]
+    public void Btc_still_ranks_usd_fed_rates()
+    {
+        var engine = CreateEngine();
+        var now = DateTimeOffset.UtcNow;
+        var result = engine.Score(
+            Asset("BTCUSD"),
+            Evt("USD", "Fed Interest Rate Decision", EconomicImpact.High, EconomicEventType.Rates, now.AddHours(2)),
+            now);
+
+        Assert.Contains("FedRule", result.MatchedRules);
+        Assert.True(result.Relevance >= 55);
+    }
+
+    [Fact]
     public void Wti_ranks_inventory_above_usd_rates()
     {
         var engine = CreateEngine();

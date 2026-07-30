@@ -3,12 +3,7 @@ using Vistex.Domain.Market;
 
 namespace Vistex.Domain.Portfolio;
 
-/// <summary>
-/// A single buy/sell lot entered by hand. Holdings, cost basis and realized P&amp;L are
-/// derived from the full transaction ledger (average-cost method) rather than stored
-/// directly — this is a personal tracker, not a brokerage feed, so the ledger is the
-/// single source of truth and can be freely re-aggregated.
-/// </summary>
+/// <summary>A single buy/sell lot; holdings and P&amp;L are derived from the full ledger, not stored directly.</summary>
 public sealed class PortfolioTransaction : Entity
 {
     public Guid AssetId { get; private set; }

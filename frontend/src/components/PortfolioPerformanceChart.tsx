@@ -65,6 +65,7 @@ export function PortfolioPerformanceChart({ baseCurrency, refreshKey }: Props) {
   };
 
   const isEmpty = !loading && (data?.coverage === "Empty" || points.length === 0);
+  const coverage = data?.coverage ?? null;
 
   return (
     <section className="portfolio-performance">
@@ -86,10 +87,29 @@ export function PortfolioPerformanceChart({ baseCurrency, refreshKey }: Props) {
         </div>
       </div>
 
-      {!loading && data?.coverage === "Partial" ? (
+      {!loading && coverage ? (
+        <p
+          className={`portfolio-performance__coverage portfolio-performance__coverage--${coverage.toLowerCase()}`}
+          title={
+            coverage === "Partial"
+              ? "Window starts at your first transaction, or some marks use local/FX fallback."
+              : coverage === "Empty"
+                ? "Not enough ledger + price history for this range."
+                : "Marks cover the full selected window."
+          }
+        >
+          {coverage === "Full"
+            ? "Full coverage"
+            : coverage === "Partial"
+              ? "Partial coverage — from first transaction / available marks"
+              : "Empty coverage"}
+        </p>
+      ) : null}
+
+      {!loading && coverage === "Partial" ? (
         <p className="portfolio-performance__note">
-          Showing as much real history as we have — the requested range predates your
-          first tracked transaction or some of the local price history.
+          1D/7D need continuous marks across the window. We never invent prices — gaps stay
+          honest as Partial.
         </p>
       ) : null}
 

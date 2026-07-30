@@ -15,13 +15,16 @@ public sealed class GdpRule : ICalendarRelevanceRule
             return 0;
         }
 
-        var ccy = CalendarAssetProfiles.CurrencyCode(evt.Currency);
+        if (!CalendarAssetProfiles.IsMacroCurrencyFor(asset, evt.Currency))
+        {
+            return 0;
+        }
 
         return asset.Type switch
         {
-            AssetType.Forex when CalendarAssetProfiles.PrimaryCurrencies(asset).Contains(ccy) => 22,
-            AssetType.Forex => 0,
+            AssetType.Forex => 22,
             AssetType.Crypto => 12,
+            AssetType.Equity or AssetType.Bist => 10,
             AssetType.Commodity when CalendarAssetProfiles.IsOilFamily(asset.Symbol) => 18,
             AssetType.Commodity when CalendarAssetProfiles.IsMetalFamily(asset.Symbol) => 15,
             AssetType.Commodity => 15,

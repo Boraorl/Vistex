@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -9,13 +10,14 @@ public static partial class TitleSimilarity
     {
         "a", "an", "the", "and", "or", "of", "to", "in", "on", "for", "is", "are",
         "with", "as", "at", "by", "from", "its", "it", "this", "that", "be", "will",
-        "after", "over", "into", "amid", "than", "vs"
+        "after", "over", "into", "amid", "than", "vs", "but",
+        // Turkish function words that dilute Jaccard on TR wires.
+        "ve", "ile", "icin", "için", "bir", "bu", "da", "de", "mi", "mu", "ne",
     };
 
     /// <summary>
-    /// Jaccard similarity of significant word tokens. Deterministic, dependency-free —
-    /// good enough to catch "same story, different headline" across sources without
-    /// requiring an ML/embedding service.
+    /// Similarity of significant word tokens. Uses Jaccard plus a containment boost so
+    /// "short headline" vs "short headline + extra clause" still merge across sources.
     /// </summary>
     public static double Compute(string titleA, string titleB)
     {
@@ -29,19 +31,68 @@ public static partial class TitleSimilarity
 
         var intersection = tokensA.Intersect(tokensB).Count();
         var union = tokensA.Union(tokensB).Count();
+        if (union == 0)
+        {
+            return 0;
+        }
 
-        return union == 0 ? 0 : (double)intersection / union;
+        var jaccard = (double)intersection / union;
+        var minCount = Math.Min(tokensA.Count, tokensB.Count);
+        var containment = (double)intersection / minCount;
+
+        // One title is essentially a prefix/core of the other.
+        if (containment >= 0.85 && intersection >= 4)
+        {
+            return Math.Max(jaccard, containment);
+        }
+
+        // Strong shared core with a longer divergent clause (common on wires).
+        if (containment >= 0.75 && intersection >= 5)
+        {
+            return Math.Max(jaccard, 0.62);
+        }
+
+        return jaccard;
     }
 
     private static HashSet<string> Tokenize(string title)
     {
-        var normalized = NonWordPattern().Replace(title.ToLowerInvariant(), " ");
+        var folded = Fold(title);
+        var normalized = NonWordPattern().Replace(folded, " ");
         return normalized
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(word => word.Length >= 3 && !StopWords.Contains(word))
             .ToHashSet(StringComparer.Ordinal);
     }
 
-    [GeneratedRegex(@"[^a-z0-9]+")]
+    /// <summary>
+    /// Lowercase + strip diacritics so Turkish (İ/ı/ş…) and Latin headlines share tokens.
+    /// </summary>
+    private static string Fold(string title)
+    {
+        var lower = title.ToLowerInvariant();
+        var decomposed = lower.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(decomposed.Length);
+        foreach (var ch in decomposed)
+        {
+            var category = CharUnicodeInfo.GetUnicodeCategory(ch);
+            if (category == UnicodeCategory.NonSpacingMark
+                || category == UnicodeCategory.SpacingCombiningMark)
+            {
+                continue;
+            }
+
+            sb.Append(ch switch
+            {
+                'ı' => 'i',
+                'İ' => 'i',
+                _ => ch
+            });
+        }
+
+        return sb.ToString().Normalize(NormalizationForm.FormC);
+    }
+
+    [GeneratedRegex(@"[^\p{L}\p{N}]+")]
     private static partial Regex NonWordPattern();
 }

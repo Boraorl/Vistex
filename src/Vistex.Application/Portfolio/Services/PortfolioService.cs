@@ -5,15 +5,7 @@ using Vistex.Domain.Portfolio;
 
 namespace Vistex.Application.Portfolio.Services;
 
-/// <summary>
-/// Aggregates the transaction ledger into holdings using the average-cost method —
-/// the same default most brokerages use for non-tax-lot reporting (Investopedia).
-/// Everything is priced in its native quote currency; totals are converted to the
-/// caller's chosen reporting/base currency (TRY, USD or EUR) using the live USDTRY
-/// and EURTRY crosses so BIST/TRY-forex and USD-quoted (equity/crypto/commodity)
-/// holdings can be summed into one portfolio value regardless of which currency the
-/// user wants to view totals in.
-/// </summary>
+/// <summary>Aggregates the transaction ledger into holdings using the average-cost method, converted to the chosen base currency.</summary>
 public sealed class PortfolioService(
     IPortfolioTransactionStore store,
     IAssetSyncService assetSyncService,
@@ -93,9 +85,7 @@ public sealed class PortfolioService(
             q => q,
             StringComparer.Ordinal);
 
-        // Every catalog asset is quoted in either TRY or USD (see AssetCatalog), so these
-        // two crosses are enough to convert any holding into any of the three supported
-        // base currencies (TRY/USD/EUR) — see ResolveFxRateToBase for the pair logic.
+        // These two crosses cover conversion into all three supported base currencies.
         decimal? usdTryRate = quotesBySymbol.TryGetValue("USDTRY", out var usdTry) ? usdTry.Price : null;
         decimal? eurTryRate = quotesBySymbol.TryGetValue("EURTRY", out var eurTry) ? eurTry.Price : null;
 
@@ -120,8 +110,7 @@ public sealed class PortfolioService(
                     continue;
                 }
 
-                // Sell: clamp to what's actually held so a mis-entered oversell can't
-                // push the position negative or corrupt the running cost basis.
+                // Clamp to what's actually held to avoid a negative position.
                 var sellQty = Math.Min(tx.Quantity, quantity);
                 if (sellQty <= 0)
                 {

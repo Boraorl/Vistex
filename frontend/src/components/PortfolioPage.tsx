@@ -8,18 +8,22 @@ import { PageShell } from "@/components/PageShell";
 import { PortfolioPerformanceChart } from "@/components/PortfolioPerformanceChart";
 import { usePreferences } from "@/components/PreferencesProvider";
 import { SymbolAutocomplete } from "@/components/SymbolAutocomplete";
+import { SymbolChips } from "@/components/SymbolChips";
 import { useLiveQuotes } from "@/hooks/useLiveQuotes";
 import type { PortfolioBaseCurrency } from "@/lib/preferences";
 import {
   addPortfolioTransaction,
   deletePortfolioTransaction,
   fetchNewsBySymbols,
+  fetchPortfolioBookCalendar,
   fetchPortfolioSummary,
   fetchPortfolioTransactions,
 } from "@/lib/api";
-import { formatPercent, formatPrice, formatRelativeTime } from "@/lib/format";
+import { formatMoney, formatPercent, formatPrice, formatRelativeTime } from "@/lib/format";
 import { prefetchNewsDetail } from "@/lib/newsDetailCache";
+import { formatTrTime } from "@/lib/trTime";
 import type {
+  BookRelatedEvent,
   NewsArticle,
   PortfolioHolding,
   PortfolioSummary,
@@ -49,8 +53,7 @@ const PALETTE = [
   "#c9c9c9",
 ];
 
-/** Stable color per allocation key — asset-class keys use the curated palette above;
- * symbol/currency keys (unbounded set) get a deterministic hash-based color instead. */
+/** Stable color per allocation key — curated palette for asset classes, hash-based otherwise. */
 function colorForKey(key: string, overrides?: Record<string, string>): string {
   if (overrides?.[key]) {
     return overrides[key];
@@ -71,17 +74,35 @@ function tone(value: number | null): "up" | "down" | "flat" {
 
 function formatSigned(value: number, currency: string): string {
   const sign = value > 0 ? "+" : "";
-  return `${sign}${formatPrice(value, currency)}`;
+  return `${sign}${formatMoney(value, currency)}`;
 }
 
-/**
- * Chrome/Firefox change a focused `<input type="number">`'s value by one step when the
- * user scrolls the mouse wheel over it — even with `step="any"`. That's an easy, silent
- * way to turn an intended "150" into "149" (or worse) without the user noticing, since
- * scrolling the page while the cursor happens to be over the field is a completely
- * ordinary action. Blurring on wheel opts these fields out of that behavior; the wheel
- * event still scrolls the page normally, it just no longer touches the input's value.
- */
+function MoneyFigure({
+  amount,
+  currency,
+  signed = false,
+}: {
+  amount: number;
+  currency: string;
+  signed?: boolean;
+}) {
+  const abs = Math.abs(amount);
+  const sign = amount < 0 ? "−" : signed && amount > 0 ? "+" : "";
+  const num = new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(abs);
+
+  return (
+    <span className="money-figure">
+      {sign ? <span className="money-figure__sign">{sign}</span> : null}
+      <span className="money-figure__ccy">{currency}</span>
+      <span className="money-figure__amt">{num}</span>
+    </span>
+  );
+}
+
+/** Blur on wheel to stop Chrome/Firefox silently stepping a focused number input on scroll. */
 function preventScrollStep(e: React.WheelEvent<HTMLInputElement>): void {
   e.currentTarget.blur();
 }
@@ -164,35 +185,131 @@ function CurrencySelector({
 function SummaryCard({
   label,
   value,
+  money,
   sub,
   subTone,
+  hint,
   href,
+  variant,
 }: {
   label: string;
-  value: string;
+  value?: string;
+  money?: { amount: number; currency: string; signed?: boolean };
   sub?: string;
   subTone?: "up" | "down" | "flat";
+  hint?: string;
   href?: string;
+  variant?: "today" | "unrealized";
 }) {
-  const body = (
-    <>
+  const [flipped, setFlipped] = useState(false);
+  const showInfo = Boolean(hint);
+
+  const className = [
+    "summary-card",
+    href ? "summary-card--link" : "",
+    variant === "today" ? "summary-card--today" : "",
+    variant === "unrealized" ? "summary-card--unrealized" : "",
+    flipped ? "summary-card--flipped" : "",
+    showInfo ? "summary-card--flipable" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const frontValue = money ? (
+    <MoneyFigure amount={money.amount} currency={money.currency} signed={money.signed} />
+  ) : (
+    value
+  );
+
+  const front = (
+    <div className="summary-card__face summary-card__face--front">
       <p className="summary-card__label">{label}</p>
-      <p className="summary-card__value">{value}</p>
+      <p className="summary-card__value">{frontValue}</p>
       {sub ? (
         <p className={`summary-card__sub change--${subTone ?? "flat"}`}>{sub}</p>
       ) : null}
+    </div>
+  );
+
+  const back = hint ? (
+    <div className="summary-card__face summary-card__face--back">
+      <p className="summary-card__label">{label}</p>
+      <p className="summary-card__explain">{hint}</p>
+    </div>
+  ) : null;
+
+  const infoBtn = showInfo ? (
+    <button
+      type="button"
+      className="summary-card__info"
+      aria-label={flipped ? "Hide explanation" : "Show explanation"}
+      aria-pressed={flipped}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setFlipped((v) => !v);
+      }}
+    >
+      i
+    </button>
+  ) : null;
+
+  const inner = (
+    <>
+      {infoBtn}
+      <div className="summary-card__inner">
+        {front}
+        {back}
+      </div>
     </>
   );
 
   if (href) {
     return (
-      <Link href={href} className="summary-card summary-card--link">
-        {body}
+      <Link href={href} className={className}>
+        {inner}
       </Link>
     );
   }
 
-  return <div className="summary-card">{body}</div>;
+  return <div className={className}>{inner}</div>;
+}
+
+/** Honest valuation line: base currency + live FX marks when relevant. */
+function buildValuationDisclosure(
+  summary: PortfolioSummary,
+  quotes: Quote[],
+): { text: string; partialMarks: number } {
+  const base = summary.baseCurrency.toUpperCase();
+  const partialMarks = summary.holdings.filter((h) => h.isPriceStale).length;
+  const parts: string[] = [
+    partialMarks > 0 ? "Priced with available quotes" : "Priced with live quotes",
+    `base ${base}`,
+  ];
+
+  const quotePrice = (symbol: string) => {
+    const q = quotes.find((x) => x.symbol.toUpperCase() === symbol);
+    return q && Number.isFinite(q.price) ? q.price : null;
+  };
+
+  if (base === "TRY") {
+    const usdtry = quotePrice("USDTRY");
+    const eurtry = quotePrice("EURTRY");
+    if (usdtry != null) parts.push(`USDTRY ${formatPrice(usdtry, "TRY")}`);
+    if (eurtry != null) parts.push(`EURTRY ${formatPrice(eurtry, "TRY")}`);
+  } else if (base === "USD") {
+    const usdtry = quotePrice("USDTRY");
+    if (usdtry != null && usdtry > 0) {
+      parts.push(`USDTRY ${formatPrice(usdtry, "TRY")}`);
+    }
+  } else if (base === "EUR") {
+    const eurtry = quotePrice("EURTRY");
+    if (eurtry != null && eurtry > 0) {
+      parts.push(`EURTRY ${formatPrice(eurtry, "TRY")}`);
+    }
+  }
+
+  return { text: parts.join(" · "), partialMarks };
 }
 
 function AllocationDonuts({
@@ -256,15 +373,22 @@ function HoldingsTable({
           <tr>
             <th>Symbol</th>
             <th className="num">Qty</th>
-            <th className="num" title="What you paid per unit, averaged across all your buys (your own entered price — not a live quote)">
+            <th className="num" title="Average price paid per unit across your buys">
               Avg Cost (paid)
             </th>
-            <th className="num" title="Live market price right now — will naturally differ from what you paid">
+            <th className="num" title="Current live market price">
               Market Price
             </th>
             <th className="num">Value ({baseCurrency})</th>
-            <th className="num">Unrealized</th>
-            <th className="num">Day</th>
+            <th
+              className="num"
+              title="Since average cost — not the same as today's trading move"
+            >
+              Unrealized vs cost
+            </th>
+            <th className="num" title="Session / last print move vs prior close">
+              Today
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -281,7 +405,15 @@ function HoldingsTable({
               </td>
               <td className="num price">
                 {formatPrice(h.currentPrice, h.quoteCurrency)}
-                {h.isPriceStale ? <span className="muted"> ⚠︎</span> : null}
+                {h.isPriceStale ? (
+                  <span
+                    className="quote-fresh quote-fresh--stale"
+                    title="No live quote — marked at average cost"
+                  >
+                    {" "}
+                    Stale
+                  </span>
+                ) : null}
               </td>
               <td className="num price">{formatPrice(h.marketValueBase, baseCurrency)}</td>
               <td className={`num change--${tone(h.unrealizedPnlBase)}`}>
@@ -290,7 +422,9 @@ function HoldingsTable({
                 <span className="muted">{formatPercent(h.unrealizedPnlPercent)}</span>
               </td>
               <td className={`num change--${tone(h.dayChangePercent)}`}>
-                {formatPercent(h.dayChangePercent)}
+                {formatSigned(h.dayChangeValueBase, baseCurrency)}
+                <br />
+                <span className="muted">{formatPercent(h.dayChangePercent)}</span>
               </td>
             </tr>
           ))}
@@ -304,10 +438,12 @@ function TransactionsTable({
   transactions,
   onDelete,
   deletingId,
+  onReuse,
 }: {
   transactions: PortfolioTransaction[];
   onDelete: (id: string) => void;
   deletingId: string | null;
+  onReuse: (tx: PortfolioTransaction) => void;
 }) {
   if (transactions.length === 0) {
     return <p className="empty">No transactions yet.</p>;
@@ -332,7 +468,11 @@ function TransactionsTable({
           {transactions.map((t) => (
             <tr key={t.id}>
               <td className="muted">{toDateInputValue(t.executedAt)}</td>
-              <td className="symbol">{t.symbol}</td>
+              <td>
+                <Link href={`/asset/${t.symbol}`} className="symbol">
+                  {t.symbol}
+                </Link>
+              </td>
               <td>
                 <span
                   className={
@@ -352,7 +492,16 @@ function TransactionsTable({
                 {t.feeAmount > 0 ? formatPrice(t.feeAmount, t.quoteCurrency) : "—"}
               </td>
               <td className="muted">{t.note ?? "—"}</td>
-              <td className="num">
+              <td className="num tx-actions">
+                <button
+                  type="button"
+                  className="tx-reuse"
+                  onClick={() => onReuse(t)}
+                  aria-label={`Reuse transaction ${t.symbol} in the form`}
+                  title="Prefill form (add a new row — ledger has no edit)"
+                >
+                  Reuse
+                </button>
                 <button
                   type="button"
                   className="tx-delete"
@@ -386,6 +535,7 @@ export function PortfolioPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [portfolioNews, setPortfolioNews] = useState<NewsArticle[]>([]);
+  const [portfolioEvents, setPortfolioEvents] = useState<BookRelatedEvent[]>([]);
 
   const refresh = useCallback(async (options?: { silent?: boolean }) => {
     try {
@@ -430,6 +580,26 @@ export function PortfolioPage() {
     return () => controller.abort();
   }, [holdingSymbols]);
 
+  useEffect(() => {
+    if (holdingSymbols.length === 0) {
+      setPortfolioEvents([]);
+      return;
+    }
+    const controller = new AbortController();
+    void fetchPortfolioBookCalendar(portfolioBaseCurrency, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setPortfolioEvents(data);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setPortfolioEvents([]);
+        }
+      });
+    return () => controller.abort();
+  }, [holdingSymbols, portfolioBaseCurrency, summary?.totalMarketValue]);
+
   const { bestPerformer, worstPerformer, largestPosition } = useMemo(() => {
     const holdings = summary?.holdings ?? [];
     const withDayChange = holdings.filter(
@@ -464,8 +634,7 @@ export function PortfolioPage() {
     return () => window.clearInterval(id);
   }, [refresh]);
 
-  // "Add to Portfolio" deep link from the asset detail page (/portfolio?add=SYMBOL)
-  // pre-fills and opens the transaction form once.
+  // "Add to Portfolio" deep link (/portfolio?add=SYMBOL) pre-fills the form once.
   const appliedAddParam = useRef(false);
   useEffect(() => {
     if (appliedAddParam.current) {
@@ -566,6 +735,20 @@ export function PortfolioPage() {
     [refresh],
   );
 
+  const handleReuseTransaction = useCallback((tx: PortfolioTransaction) => {
+    setForm({
+      symbol: tx.symbol,
+      side: tx.side,
+      quantity: String(tx.quantity),
+      pricePerUnit: String(tx.pricePerUnit),
+      feeAmount: tx.feeAmount > 0 ? String(tx.feeAmount) : "",
+      executedAt: toDateInputValue(tx.executedAt) || new Date().toISOString().slice(0, 10),
+      note: tx.note ?? "",
+    });
+    setFormOpen(true);
+    setFormError(null);
+  }, []);
+
   return (
     <PageShell
       title="Portfolio"
@@ -592,35 +775,61 @@ export function PortfolioPage() {
         <>
           <div className="portfolio-summary-grid">
             <SummaryCard
-              label={`Total value (${summary.baseCurrency})`}
-              value={formatPrice(summary.totalMarketValue, summary.baseCurrency)}
+              label={`Total value`}
+              money={{ amount: summary.totalMarketValue, currency: summary.baseCurrency }}
               sub={
-                summary.totalDayChangePercent !== null
-                  ? `${formatSigned(summary.totalDayChangeValue, summary.baseCurrency)} today (${formatPercent(summary.totalDayChangePercent)})`
+                summary.holdings.some((h) => h.isPriceStale)
+                  ? `Partial marks · ${summary.holdings.filter((h) => h.isPriceStale).length} without live quote`
                   : undefined
               }
+              subTone="flat"
+            />
+            <SummaryCard
+              label="Today's move"
+              money={{
+                amount: summary.totalDayChangeValue,
+                currency: summary.baseCurrency,
+                signed: true,
+              }}
+              sub={
+                summary.totalDayChangePercent !== null
+                  ? formatPercent(summary.totalDayChangePercent)
+                  : "No day marks yet"
+              }
               subTone={tone(summary.totalDayChangePercent)}
+              hint="Trading-day move from the last session marks — not profit versus what you paid."
+              variant="today"
             />
             <SummaryCard
               label="Invested"
-              value={formatPrice(summary.totalCostBasis, summary.baseCurrency)}
+              money={{ amount: summary.totalCostBasis, currency: summary.baseCurrency }}
               sub={`${summary.holdingsCount} open position${summary.holdingsCount === 1 ? "" : "s"}`}
             />
             <SummaryCard
-              label="Unrealized P&L"
-              value={formatSigned(summary.totalUnrealizedPnl, summary.baseCurrency)}
+              label="Unrealized vs cost"
+              money={{
+                amount: summary.totalUnrealizedPnl,
+                currency: summary.baseCurrency,
+                signed: true,
+              }}
               sub={formatPercent(summary.totalUnrealizedPnlPercent)}
               subTone={tone(summary.totalUnrealizedPnl)}
+              hint="Open P&L versus average cost. Separate from today's session move."
+              variant="unrealized"
             />
             <SummaryCard
               label="Realized P&L"
-              value={formatSigned(summary.totalRealizedPnl, summary.baseCurrency)}
-              sub="From closed positions"
+              money={{
+                amount: summary.totalRealizedPnl,
+                currency: summary.baseCurrency,
+                signed: true,
+              }}
+              sub="Closed positions"
               subTone={tone(summary.totalRealizedPnl)}
             />
             {bestPerformer ? (
               <SummaryCard
-                label="Best performer today"
+                label="Best today"
                 value={bestPerformer.symbol}
                 sub={formatPercent(bestPerformer.dayChangePercent)}
                 subTone={tone(bestPerformer.dayChangePercent)}
@@ -629,7 +838,7 @@ export function PortfolioPage() {
             ) : null}
             {worstPerformer ? (
               <SummaryCard
-                label="Worst performer today"
+                label="Worst today"
                 value={worstPerformer.symbol}
                 sub={formatPercent(worstPerformer.dayChangePercent)}
                 subTone={tone(worstPerformer.dayChangePercent)}
@@ -640,11 +849,26 @@ export function PortfolioPage() {
               <SummaryCard
                 label="Largest position"
                 value={largestPosition.symbol}
-                sub={formatPrice(largestPosition.marketValueBase, summary.baseCurrency)}
+                sub={formatMoney(largestPosition.marketValueBase, summary.baseCurrency)}
                 href={`/asset/${largestPosition.symbol}`}
               />
             ) : null}
           </div>
+
+          {(() => {
+            const disclosure = buildValuationDisclosure(summary, quotes);
+            return (
+              <p className="portfolio-valuation">
+                {disclosure.text}
+                {disclosure.partialMarks > 0 ? (
+                  <span className="portfolio-valuation__marks">
+                    {" "}
+                    · Partial marks ({disclosure.partialMarks})
+                  </span>
+                ) : null}
+              </p>
+            );
+          })()}
 
           <PortfolioPerformanceChart
             baseCurrency={summary.baseCurrency}
@@ -734,13 +958,13 @@ export function PortfolioPage() {
                 </label>
 
                 <label className="tx-form__field tx-form__field--wide">
-                  <span>Note (optional)</span>
+                  <span>Research note (optional)</span>
                   <input
                     type="text"
                     maxLength={280}
                     value={form.note}
                     onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
-                    placeholder="e.g. DCA buy"
+                    placeholder="Why you bought/sold — thesis, catalyst, risk…"
                   />
                 </label>
               </div>
@@ -760,6 +984,58 @@ export function PortfolioPage() {
             <HoldingsTable holdings={summary.holdings} baseCurrency={summary.baseCurrency} />
           </section>
 
+          {portfolioEvents.length > 0 ? (
+            <section className="portfolio-calendar-section">
+              <h2 className="portfolio-section-title">
+                This week for your book
+                <Link href="/calendar" className="portfolio-section-link">
+                  Full calendar
+                </Link>
+              </h2>
+              <p className="portfolio-calendar__legend">
+                Ranked by book impact (holding weight × asset relevance). Channels: direct ·
+                quote-macro · risk-beta.
+              </p>
+              <ul className="portfolio-calendar">
+                {portfolioEvents.map((event) => {
+                  const hitSymbols = event.holdingHits.map((h) => h.symbol);
+                  return (
+                    <li key={event.id}>
+                      <Link
+                        href={`/calendar#${encodeURIComponent(event.id)}`}
+                        className="portfolio-calendar__item"
+                      >
+                        <span className="portfolio-calendar__when">
+                          {formatTrTime(event.when)}
+                        </span>
+                        <span className="portfolio-calendar__ccy">{event.currency}</span>
+                        <span className="portfolio-calendar__title">{event.title}</span>
+                        <span className="portfolio-calendar__impact">{event.impact}</span>
+                        <span
+                          className="portfolio-calendar__book"
+                          title="Book impact · share of book with strong asset relevance"
+                        >
+                          book {event.bookImpact}
+                          <span className="muted">
+                            {" "}
+                            · {event.coveredWeightPercent}% · {event.channel}
+                          </span>
+                        </span>
+                      </Link>
+                      {hitSymbols.length > 0 ? (
+                        <SymbolChips
+                          symbols={hitSymbols}
+                          limit={4}
+                          className="portfolio-calendar__symbols"
+                        />
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : null}
+
           <section className="portfolio-news-section">
             <h2 className="portfolio-section-title">Portfolio news</h2>
             {portfolioNews.length === 0 ? (
@@ -770,7 +1046,7 @@ export function PortfolioPage() {
             ) : (
               <ul className="portfolio-news">
                 {portfolioNews.map((article) => (
-                  <li key={article.id}>
+                  <li key={article.id} className="portfolio-news__row">
                     <Link
                       href={`/news/${article.id}`}
                       className="portfolio-news__item"
@@ -782,6 +1058,21 @@ export function PortfolioPage() {
                         {article.source} · {formatRelativeTime(article.publishedAt)}
                       </span>
                     </Link>
+                    {article.symbols && article.symbols.length > 0 ? (
+                      <SymbolChips
+                        symbols={[
+                          ...article.symbols.filter((s) =>
+                            holdingSymbols.some((h) => h.toUpperCase() === s.toUpperCase()),
+                          ),
+                          ...article.symbols.filter(
+                            (s) =>
+                              !holdingSymbols.some((h) => h.toUpperCase() === s.toUpperCase()),
+                          ),
+                        ]}
+                        limit={4}
+                        className="portfolio-news__symbols"
+                      />
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -794,6 +1085,7 @@ export function PortfolioPage() {
               transactions={transactions}
               onDelete={handleDelete}
               deletingId={deletingId}
+              onReuse={handleReuseTransaction}
             />
           </section>
         </>

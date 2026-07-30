@@ -194,7 +194,7 @@ function CustomizePanel() {
 }
 
 export function LiveMarketPage({ mode }: Props) {
-  const { quotes, error, loading } = useLiveQuotes();
+  const { quotes, error, loading, softFail, connectionMode } = useLiveQuotes();
   const { watchlist, isHomeSectionVisible } = usePreferences();
   const rotation = useHomeRotationBucket();
   const countdown = useRotationCountdown();
@@ -232,6 +232,11 @@ export function LiveMarketPage({ mode }: Props) {
         <PageShell title="Overview">
           <div id="markets" className="home-markets-anchor" />
           {error ? <p className="error-banner">{error}</p> : null}
+          {softFail && !error ? (
+            <p className="soft-fail-banner" role="status">
+              Showing last good quotes — refresh failed; poll continues.
+            </p>
+          ) : null}
 
           <Reveal>
             <HomeNewsCarousel />
@@ -246,7 +251,17 @@ export function LiveMarketPage({ mode }: Props) {
               <h2 className="market-summary__title">Market summary</h2>
               <div className="market-summary__actions">
                 <p className="market-summary__meta">
-                  Live · next set in {countdown || "—:—"}
+                  <span
+                    className={`market-summary__mode market-summary__mode--${connectionMode}`}
+                  >
+                    {connectionMode === "live"
+                      ? "Live"
+                      : connectionMode === "reconnecting"
+                        ? "Reconnecting"
+                        : "Polling"}
+                  </span>
+                  {" · "}
+                  next set in {countdown || "—:—"}
                 </p>
                 <CustomizePanel />
               </div>
@@ -321,6 +336,11 @@ export function LiveMarketPage({ mode }: Props) {
       }
     >
       {error ? <p className="error-banner">{error}</p> : null}
+      {softFail && !error ? (
+        <p className="soft-fail-banner" role="status">
+          Showing last good quotes — refresh failed; poll continues.
+        </p>
+      ) : null}
       {loading && quotes.length === 0 ? <p className="empty">Loading…</p> : null}
 
       {!loading || filtered.length > 0 ? (

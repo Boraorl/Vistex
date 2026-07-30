@@ -19,11 +19,7 @@ type Props = {
 
 const MAX_STAGGER_ITEMS = 10;
 
-/**
- * Fade-up-on-scroll wrapper built on `useRevealOnScroll`. Adds `.reveal` and
- * `.reveal--visible` while the element is in the viewport; removes it when
- * scrolled away so sections hide again on the way back up.
- */
+/** Fade-up-on-scroll wrapper (one-shot — stays visible after first reveal). */
 export function Reveal({
   children,
   as: Tag = "div",
@@ -42,11 +38,9 @@ export function Reveal({
 
   return (
     <Tag
-      // `as` accepts any intrinsic tag; the ref type necessarily varies per
-      // tag, so we bridge it here rather than over-constraining the prop.
       ref={ref as never}
       className={classes}
-      style={{ ...style, transitionDelay: visible ? `${delay}ms` : undefined }}
+      style={visible && delay > 0 ? { ...style, transitionDelay: `${delay}ms` } : style}
       {...rest}
     >
       {children}

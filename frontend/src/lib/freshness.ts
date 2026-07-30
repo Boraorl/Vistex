@@ -88,6 +88,12 @@ export function formatMarketNextChange(
   return span;
 }
 
+export function formatFreshnessChip(fresh: QuoteFreshness): string {
+  const toneLabel =
+    fresh.tone === "fresh" ? "Fresh" : fresh.tone === "delayed" ? "Delayed" : "Stale";
+  return `${toneLabel} · ${fresh.label}`;
+}
+
 export function reliabilityBand(score: number | null | undefined): "High" | "Medium" | "Low" | null {
   if (typeof score !== "number" || Number.isNaN(score)) return null;
   if (score >= 0.7) return "High";

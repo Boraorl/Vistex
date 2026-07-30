@@ -16,9 +16,10 @@ public class ChartServiceTests
         var cachedChart = new ChartResultDto("BTCUSD", 7, [new ChartPointDto(1, 100m)]);
         var cache = new FakeChartCache { Cached = cachedChart };
         var history = new FakePriceHistoryStore { ThrowIfCalled = true };
-        var provider = new FakeCryptoChartProvider { ThrowIfCalled = true };
+        var crypto = new FakeCryptoChartProvider { ThrowIfCalled = true };
+        var market = new FakeMarketHistoryChartProvider { ThrowIfCalled = true };
 
-        var service = new ChartService(cache, history, provider, NullLogger<ChartService>.Instance);
+        var service = CreateService(cache, history, crypto, market);
 
         var result = await service.GetChartAsync("BTCUSD", 7);
 
@@ -39,9 +40,10 @@ public class ChartServiceTests
                 new PriceHistoryPointDto(Now, 105m),
             ],
         };
-        var provider = new FakeCryptoChartProvider { ThrowIfCalled = true };
+        var crypto = new FakeCryptoChartProvider { ThrowIfCalled = true };
+        var market = new FakeMarketHistoryChartProvider { ThrowIfCalled = true };
 
-        var service = new ChartService(cache, history, provider, NullLogger<ChartService>.Instance);
+        var service = CreateService(cache, history, crypto, market);
 
         var result = await service.GetChartAsync("BTCUSD", 7);
 
@@ -51,12 +53,11 @@ public class ChartServiceTests
     }
 
     [Fact]
-    public async Task GetChartAsync_FallsBackToProvider_WhenLocalHistoryIsTooSparse()
+    public async Task GetChartAsync_FallsBackToCryptoProvider_WhenLocalHistoryIsTooSparse()
     {
         var cache = new FakeChartCache();
         var history = new FakePriceHistoryStore
         {
-            // Only 2 minutes of data for a 7-day request — nowhere near enough coverage.
             Points =
             [
                 new PriceHistoryPointDto(Now.AddMinutes(-2), 100m),
@@ -64,9 +65,10 @@ public class ChartServiceTests
             ],
         };
         var providerChart = new ChartResultDto("BTCUSD", 7, [new ChartPointDto(1, 100m), new ChartPointDto(2, 110m)]);
-        var provider = new FakeCryptoChartProvider { Result = providerChart };
+        var crypto = new FakeCryptoChartProvider { Result = providerChart };
+        var market = new FakeMarketHistoryChartProvider { ThrowIfCalled = true };
 
-        var service = new ChartService(cache, history, provider, NullLogger<ChartService>.Instance);
+        var service = CreateService(cache, history, crypto, market);
 
         var result = await service.GetChartAsync("BTCUSD", 7);
 
@@ -75,9 +77,32 @@ public class ChartServiceTests
     }
 
     [Fact]
+    public async Task GetChartAsync_FallsBackToMarketHistory_WhenCryptoHasNoData()
+    {
+        var cache = new FakeChartCache();
+        var history = new FakePriceHistoryStore { Points = [] };
+        var marketChart = new ChartResultDto(
+            "USDTRY",
+            7,
+            [
+                new ChartPointDto(Now.AddDays(-6).ToUnixTimeMilliseconds(), 34m),
+                new ChartPointDto(Now.ToUnixTimeMilliseconds(), 35m),
+            ]);
+        var crypto = new FakeCryptoChartProvider { Result = null };
+        var market = new FakeMarketHistoryChartProvider { Result = marketChart };
+
+        var service = CreateService(cache, history, crypto, market);
+
+        var result = await service.GetChartAsync("USDTRY", 7);
+
+        Assert.Same(marketChart, result);
+        Assert.Equal(1, cache.SetCallCount);
+        Assert.Equal(2, history.RecordedTicks.Count);
+    }
+
+    [Fact]
     public async Task GetChartAsync_UsesSparseLocalHistory_WhenNoProviderIsAvailable()
     {
-        // e.g. an equity — no external historical provider, but we've recorded a couple of buckets.
         var cache = new FakeChartCache();
         var history = new FakePriceHistoryStore
         {
@@ -87,9 +112,10 @@ public class ChartServiceTests
                 new PriceHistoryPointDto(Now, 191m),
             ],
         };
-        var provider = new FakeCryptoChartProvider { Result = null };
+        var crypto = new FakeCryptoChartProvider { Result = null };
+        var market = new FakeMarketHistoryChartProvider { Result = null };
 
-        var service = new ChartService(cache, history, provider, NullLogger<ChartService>.Instance);
+        var service = CreateService(cache, history, crypto, market);
 
         var result = await service.GetChartAsync("AAPL", 7);
 
@@ -103,15 +129,23 @@ public class ChartServiceTests
     {
         var cache = new FakeChartCache();
         var history = new FakePriceHistoryStore { Points = [] };
-        var provider = new FakeCryptoChartProvider { Result = null };
+        var crypto = new FakeCryptoChartProvider { Result = null };
+        var market = new FakeMarketHistoryChartProvider { Result = null };
 
-        var service = new ChartService(cache, history, provider, NullLogger<ChartService>.Instance);
+        var service = CreateService(cache, history, crypto, market);
 
         var result = await service.GetChartAsync("UNKNOWN", 30);
 
         Assert.Null(result);
         Assert.Equal(0, cache.SetCallCount);
     }
+
+    private static ChartService CreateService(
+        IChartCache cache,
+        IPriceHistoryStore history,
+        ICryptoChartProvider crypto,
+        IMarketHistoryChartProvider market)
+        => new(cache, history, crypto, market, NullLogger<ChartService>.Instance);
 
     private sealed class FakeChartCache : IChartCache
     {
@@ -136,12 +170,16 @@ public class ChartServiceTests
     private sealed class FakePriceHistoryStore : IPriceHistoryStore
     {
         public IReadOnlyList<PriceHistoryPointDto> Points { get; set; } = [];
+        public List<PriceHistoryTick> RecordedTicks { get; } = [];
         public bool ThrowIfCalled { get; set; }
 
         public Task<PriceHistoryWriteResult> RecordManyAsync(
             IReadOnlyList<PriceHistoryTick> ticks,
             CancellationToken cancellationToken = default)
-            => throw new NotSupportedException("Not used by ChartService.");
+        {
+            RecordedTicks.AddRange(ticks);
+            return Task.FromResult(new PriceHistoryWriteResult(ticks.Count, 0));
+        }
 
         public Task<IReadOnlyList<PriceHistoryPointDto>> GetHistoryAsync(
             string symbol,
@@ -174,6 +212,25 @@ public class ChartServiceTests
             if (ThrowIfCalled)
             {
                 throw new InvalidOperationException("Expected an earlier hit to short-circuit the provider call.");
+            }
+
+            return Task.FromResult(Result);
+        }
+    }
+
+    private sealed class FakeMarketHistoryChartProvider : IMarketHistoryChartProvider
+    {
+        public ChartResultDto? Result { get; set; }
+        public bool ThrowIfCalled { get; set; }
+
+        public Task<ChartResultDto?> GetChartAsync(
+            string symbol,
+            int days,
+            CancellationToken cancellationToken = default)
+        {
+            if (ThrowIfCalled)
+            {
+                throw new InvalidOperationException("Expected an earlier hit to short-circuit the market history call.");
             }
 
             return Task.FromResult(Result);

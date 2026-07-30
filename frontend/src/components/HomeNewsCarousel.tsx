@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchNewsHeadlines } from "@/lib/api";
 import { acquireMarketHub, onHubEvent, releaseMarketHub } from "@/lib/marketHub";
 import { formatRelativeTime } from "@/lib/format";
+import { resolveNewsImageUrl } from "@/lib/newsImages";
 import { prefetchNewsDetail } from "@/lib/newsDetailCache";
 import type { NewsArticle } from "@/lib/types";
 
@@ -79,7 +80,9 @@ export function HomeNewsCarousel() {
           className="headline-carousel__track"
           style={{ transform: `translateX(-${index * 100}%)` }}
         >
-          {headlines.map((article) => (
+          {headlines.map((article) => {
+            const imageUrl = resolveNewsImageUrl(article.imageUrl);
+            return (
             <article key={article.id} className="headline-slide">
               <Link
                 href={`/news/${article.id}`}
@@ -89,13 +92,13 @@ export function HomeNewsCarousel() {
               >
                 <div
                   className={
-                    article.imageUrl
+                    imageUrl
                       ? "headline-slide__media"
                       : "headline-slide__media headline-slide__media--fallback"
                   }
                   style={
-                    article.imageUrl
-                      ? { backgroundImage: `url(${article.imageUrl})` }
+                    imageUrl
+                      ? { backgroundImage: `url(${imageUrl})` }
                       : undefined
                   }
                 >
@@ -127,7 +130,8 @@ export function HomeNewsCarousel() {
                 </div>
               </Link>
             </article>
-          ))}
+            );
+          })}
         </div>
       </div>
 

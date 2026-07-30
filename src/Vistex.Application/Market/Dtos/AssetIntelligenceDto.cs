@@ -1,9 +1,6 @@
 namespace Vistex.Application.Market.Dtos;
 
-/// <summary>
-/// Thin read-model: aggregates existing quote / news / calendar / portfolio signals.
-/// Not a new domain graph — countdown stays frontend-only.
-/// </summary>
+/// <summary>Thin read-model aggregating quote, news, calendar, and portfolio signals.</summary>
 public sealed record AssetIntelligenceDto(
     string Symbol,
     string Name,

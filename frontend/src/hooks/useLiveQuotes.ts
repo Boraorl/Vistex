@@ -1,3 +1,3 @@
 "use client";
 
-export { useLiveNews, useLiveQuotes } from "@/components/MarketLiveProvider";
+export { useLiveNews, useLiveQuotes, useMarketConnection } from "@/components/MarketLiveProvider";

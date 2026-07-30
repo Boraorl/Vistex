@@ -3,6 +3,8 @@ import type {
   AssetIntelligenceResponse,
   AssetProfile,
   AssetProfileResponse,
+  BookRelatedEvent,
+  BookRelatedEventsResponse,
   ChartData,
   ChartResponse,
   EconomicEvent,
@@ -208,6 +210,24 @@ export async function fetchPortfolioSummary(
   return payload.data;
 }
 
+export async function fetchPortfolioBookCalendar(
+  baseCurrency?: string,
+  init?: RequestInit,
+): Promise<BookRelatedEvent[]> {
+  const query = baseCurrency ? `?baseCurrency=${encodeURIComponent(baseCurrency)}` : "";
+  const response = await fetch(`${API_BASE}/api/v1/portfolio/related-calendar${query}`, {
+    cache: "no-store",
+    ...init,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Portfolio related calendar request failed (${response.status})`);
+  }
+
+  const payload = (await response.json()) as BookRelatedEventsResponse;
+  return payload.data;
+}
+
 export async function fetchPortfolioPerformance(
   range: string,
   baseCurrency?: string,
@@ -394,6 +414,46 @@ export async function fetchRelatedCalendar(
 
   const payload = (await response.json()) as EconomicEventsResponse;
   return payload.data ?? [];
+}
+
+export type CalendarLiveStream = {
+  kind: string;
+  embedUrl: string;
+  sourceName: string;
+  sourceUrl: string | null;
+  videoId: string | null;
+  channelId: string | null;
+  videoTitle: string | null;
+  isLiveNow: boolean | null;
+  scheduledStart: string | null;
+  resolvedAt: string;
+};
+
+type CalendarLiveStreamResponse = {
+  data: CalendarLiveStream | null;
+};
+
+export async function fetchCalendarLiveStream(
+  title: string,
+  currency?: string,
+  eventType?: string,
+  init?: RequestInit,
+): Promise<CalendarLiveStream | null> {
+  const params = new URLSearchParams({ title });
+  if (currency) params.set("currency", currency);
+  if (eventType) params.set("eventType", eventType);
+
+  const response = await fetch(`${API_BASE}/api/v1/calendar/live-stream?${params}`, {
+    cache: "no-store",
+    ...init,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Live stream lookup failed (${response.status})`);
+  }
+
+  const payload = (await response.json()) as CalendarLiveStreamResponse;
+  return payload.data ?? null;
 }
 
 export function filterByType(quotes: Quote[], type: string): Quote[] {

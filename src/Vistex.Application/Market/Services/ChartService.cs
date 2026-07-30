@@ -1,31 +1,24 @@
 using Microsoft.Extensions.Logging;
 using Vistex.Application.Market.Dtos;
 using Vistex.Application.Market.Interfaces;
+using Vistex.Application.Market.Models;
 
 namespace Vistex.Application.Market.Services;
 
 /// <summary>
-/// Local-first chart composition. Order: Redis cache → local minute-bucket
-/// history (if it covers enough of the requested window) → external provider
-/// (crypto only today) → cache whichever result we return.
-///
-/// Local history quality improves passively over time as ingestion/streaming
-/// keep recording buckets — a symbol with no external chart provider
-/// (equities, FX, BIST, commodities) still gets a chart once enough buckets
-/// exist, even though it starts out empty right after deploy.
+/// Chart composition: Redis → good local history → crypto → Yahoo market history → sparse local.
+/// External history hits are written back into local history. Providers never fabricate points.
 /// </summary>
 public sealed class ChartService(
     IChartCache chartCache,
     IPriceHistoryStore historyStore,
     ICryptoChartProvider cryptoChartProvider,
+    IMarketHistoryChartProvider marketHistoryChartProvider,
     ILogger<ChartService> logger) : IChartService
 {
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(10);
 
-    // Local history is only preferred over a richer external provider once it
-    // covers a meaningful chunk of the requested window — otherwise a crypto
-    // symbol with 2 minutes of buckets would show a near-flat line instead of
-    // CoinGecko's full range.
+    // Local history is preferred only once it covers a meaningful chunk of the window.
     private const double MinLocalCoverageRatio = 0.6;
     private const int MinLocalPoints = 2;
 
@@ -58,19 +51,28 @@ public sealed class ChartService(
             return chart;
         }
 
-        var provider = await cryptoChartProvider.GetChartAsync(upper, days, cancellationToken);
-        if (provider is not null)
+        var crypto = await cryptoChartProvider.GetChartAsync(upper, days, cancellationToken);
+        if (crypto is not null)
         {
             logger.LogInformation(
-                "[Chart] Provider Fallback {Symbol} {Days}d ({Count} points)", upper, days, provider.Points.Count);
-            await chartCache.SetAsync(upper, days, provider, CacheTtl, cancellationToken);
-            return provider;
+                "[Chart] Crypto Provider {Symbol} {Days}d ({Count} points)", upper, days, crypto.Points.Count);
+            await chartCache.SetAsync(upper, days, crypto, CacheTtl, cancellationToken);
+            return crypto;
+        }
+
+        var market = await marketHistoryChartProvider.GetChartAsync(upper, days, cancellationToken);
+        if (market is not null)
+        {
+            logger.LogInformation(
+                "[Chart] Market History {Symbol} {Days}d ({Count} points)", upper, days, market.Points.Count);
+            await SeedLocalHistoryAsync(upper, market, cancellationToken);
+            await chartCache.SetAsync(upper, days, market, CacheTtl, cancellationToken);
+            return market;
         }
 
         if (localPoints.Count > 0)
         {
-            // No external provider for this asset class (equities/FX/BIST/commodities) —
-            // sparse real data beats no chart at all, and it fills in over time.
+            // Sparse real local data beats fabricating a series.
             logger.LogInformation(
                 "[Chart] Local History (sparse) {Symbol} {Days}d ({Count} points)", upper, days, localPoints.Count);
             var chart = ToChart(upper, days, localPoints);
@@ -80,6 +82,39 @@ public sealed class ChartService(
 
         logger.LogInformation("[Chart] Unavailable {Symbol} {Days}d", upper, days);
         return null;
+    }
+
+    private async Task SeedLocalHistoryAsync(
+        string symbol,
+        ChartResultDto chart,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var ticks = chart.Points
+                .Where(p => p.Price > 0)
+                .Select(p => new PriceHistoryTick(
+                    symbol,
+                    p.Price,
+                    DateTimeOffset.FromUnixTimeMilliseconds(p.TimestampMs)))
+                .ToList();
+
+            if (ticks.Count == 0)
+            {
+                return;
+            }
+
+            var result = await historyStore.RecordManyAsync(ticks, cancellationToken);
+            logger.LogInformation(
+                "[Chart] Seeded local history {Symbol} (+{Created}/~{Updated})",
+                symbol,
+                result.BucketsCreated,
+                result.BucketsUpdated);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "[Chart] Failed to seed local history for {Symbol}", symbol);
+        }
     }
 
     private static bool HasGoodCoverage(IReadOnlyList<PriceHistoryPointDto> points, int days)

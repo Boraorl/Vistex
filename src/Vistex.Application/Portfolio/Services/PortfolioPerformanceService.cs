@@ -8,12 +8,7 @@ using Vistex.Domain.Portfolio;
 
 namespace Vistex.Application.Portfolio.Services;
 
-/// <summary>
-/// Builds the portfolio value-over-time curve by replaying the transaction ledger against
-/// the local 1-minute historical price/FX cache (Sprint 1) — no new data platform, no fake
-/// curve. See <see cref="ResolveValueAt"/> for the exact, single fallback policy used for
-/// both asset prices and FX crosses when local history doesn't cover a bucket.
-/// </summary>
+/// <summary>Builds the portfolio value-over-time curve from the transaction ledger and local price/FX history.</summary>
 public sealed class PortfolioPerformanceService(
     IPortfolioTransactionStore store,
     IPriceHistoryStore historyStore,
@@ -51,8 +46,7 @@ public sealed class PortfolioPerformanceService(
         var firstTxUtc = transactions.Min(t => t.ExecutedAt);
         var (requestedStart, bucketSize) = ResolveWindow(normalizedRange, now, firstTxUtc);
 
-        // Can't show portfolio value before the portfolio existed — bump the window
-        // forward to the first transaction and flag the curve as partial for that range.
+        // Bump window to the first transaction; flag curve as partial for that range.
         var ledgerBumped = requestedStart < firstTxUtc;
         var effectiveStart = ledgerBumped ? firstTxUtc : requestedStart;
 
@@ -63,8 +57,7 @@ public sealed class PortfolioPerformanceService(
 
         var timelines = BuildQuantityTimelines(transactions);
 
-        // Fetch a little before effectiveStart so the very first bucket can still
-        // forward-fill from a real point recorded shortly before the window opened.
+        // Lookback lets the first bucket forward-fill from a point before the window opened.
         var historyLookback = effectiveStart - TimeSpan.FromDays(2);
         var historyBySymbol = new Dictionary<string, IReadOnlyList<PriceHistoryPointDto>>(StringComparer.Ordinal);
         foreach (var symbol in timelines.Keys.Select(a => a.Symbol).Distinct())
@@ -117,14 +110,7 @@ public sealed class PortfolioPerformanceService(
         return new PortfolioPerformanceDto(normalizedRange, resolvedBaseCurrency, coverage, points);
     }
 
-    /// <summary>
-    /// Groups the ledger by asset and replays it chronologically into a
-    /// (time, quantity-after, price) timeline per asset — quantity uses the same
-    /// oversell-clamped logic as <see cref="PortfolioService.GetSummaryAsync"/> so a
-    /// mis-entered sell can't push a position negative here either. The transaction
-    /// price recorded at each step doubles as a real, causal price-fallback source
-    /// (see <see cref="ResolveValueAt"/>) for periods before local history existed.
-    /// </summary>
+    /// <summary>Replays the ledger per asset into a (time, quantity-after, price) timeline.</summary>
     private static Dictionary<Asset, List<(DateTimeOffset At, decimal QuantityAfter, decimal Price)>> BuildQuantityTimelines(
         IReadOnlyList<PortfolioTransaction> transactions)
     {
@@ -174,21 +160,8 @@ public sealed class PortfolioPerformanceService(
     }
 
     /// <summary>
-    /// PRICE_FALLBACK_POLICY — single, documented rule applied everywhere a price is
-    /// needed for a bucket, in order of trust:
-    ///   1. Local history bucket at/before <paramref name="at"/> (forward-fill) — real
-    ///      market data, causally correct for that instant. The only tier that counts
-    ///      as full, granular coverage.
-    ///   2. The ledger's own last transaction price at/before <paramref name="at"/>
-    ///      (forward-fill) — still a real, user-entered number, used only for the
-    ///      stretch before local history started recording this symbol. Flagged as a
-    ///      fallback because it flat-lines instead of tracking real market movement.
-    ///   3. The earliest local history bucket overall, if <paramref name="at"/> predates
-    ///      all recorded history (backward-fill) — real data, but not causally exact.
-    ///   4. The current live quote, as an absolute last resort.
-    /// Never fabricates a number: every branch returns something that was observed.
-    /// Every branch except #1 flags <c>WasFallback</c> so the caller can mark the
-    /// resulting curve's <see cref="PortfolioPerformanceDto.Coverage"/> as "Partial".
+    /// Price fallback order: local history forward-fill, then last tx price, then
+    /// earliest history backward-fill, then live quote. Flags WasFallback except tier 1.
     /// </summary>
     private static (decimal Price, bool WasFallback) ResolveValueAt(
         IReadOnlyList<PriceHistoryPointDto> history,
@@ -238,13 +211,7 @@ public sealed class PortfolioPerformanceService(
         return (0m, true);
     }
 
-    /// <summary>
-    /// Same PRICE_FALLBACK_POLICY, applied to the USDTRY/EURTRY crosses. Only resolves
-    /// whichever cross(es) <see cref="FxCrossCalculator.ResolveRateToBase"/> will
-    /// actually use for this currency pair — e.g. a TRY→USD conversion never touches
-    /// EURTRY, so a missing/unavailable EURTRY history must not spuriously mark the
-    /// point (and therefore the whole curve) as a fallback.
-    /// </summary>
+    /// <summary>Same fallback policy applied to the USDTRY/EURTRY crosses, resolving only the pair(s) needed.</summary>
     private static (decimal Rate, bool WasFallback) ResolveFxRateAt(
         string quoteCurrency,
         string baseCurrency,

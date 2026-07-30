@@ -77,14 +77,15 @@ export function HomeHero() {
               const tone =
                 pct === null || pct === 0 ? "flat" : pct > 0 ? "up" : "down";
               return (
-                <span
+                <Link
                   key={`${quote.symbol}-${index}`}
+                  href={`/asset/${encodeURIComponent(quote.symbol)}`}
                   className="home-hero__tick"
                 >
                   <strong>{quote.symbol}</strong>
                   <span>{formatPrice(quote.price, quote.quoteCurrency)}</span>
                   <span className={`change--${tone}`}>{formatPercent(pct)}</span>
-                </span>
+                </Link>
               );
             })}
           </div>

@@ -1,4 +1,4 @@
-# Vistex v1.0 — Demo walkthrough (3–5 minutes)
+# Vistex — Demo walkthrough (3–5 minutes)
 
 Use this script for interviews, mentors, or GitHub demo videos. Stack: `docker compose up --build` → http://localhost:3000
 
@@ -15,31 +15,31 @@ Open http://localhost:3000. Prefer **Dark** theme for screenshots/video.
 
 ---
 
-## 1. Home — live panel (45–60s)
+## 1. Home — live connection trust (45–60s)
 
-**Say:** Vistex is a market intelligence panel: live quotes, news, heatmap, portfolio — Clean Architecture .NET 8 + Next.js.
+**Say:** Vistex is a market intelligence panel — live quotes, news, heatmap, portfolio — Clean Architecture .NET 8 + Next.js. You always see *how* data is arriving.
 
 **Show:**
 
-1. Hero + ticker strip (live prices)
-2. Top news carousel (multi-source RSS)
-3. Market summary strip
-4. Heatmap below
+1. Sticky **connection status bar** under the nav: `Live` / `Polling` / `Reconnecting` + “Marks Xs ago”
+2. Hero + ticker strip
+3. Market summary meta: connection mode · rotation countdown (not a fake “always Live”)
+4. Soft-fail banner only if a refresh fails while last-good quotes remain
 
-**Talking points:** SignalR pushes quote updates; REST polling is the fallback. Redis cache-aside for latest quotes.
+**Talking points:** SignalR pushes quote/news updates; REST polling is the durable fallback. Redis cache-aside for latest quotes. Soft-fail keeps the panel usable without lying about freshness.
 
 ---
 
-## 2. Heatmap → Asset (45–60s)
+## 2. Heatmap → Asset freshness (45–60s)
 
 **Show:**
 
-1. Heatmap filters (asset class / movers)
-2. Click a green/red tile → `/asset/{symbol}`
-3. Live price, chart (local-first history), watchlist / add-to-portfolio
-4. Related coverage (v1.0: client-side title/alias match)
+1. Heatmap filters → click a tile → `/asset/{symbol}`
+2. **Fresh / Delayed / Stale · age** chip (capability-aware thresholds)
+3. Session chip when intelligence is present (`venue · Open/Closed`)
+4. Chart (local-first history) + related news / calendar where applicable
 
-**Talking points:** Charts prefer Postgres 1-minute history; crypto can fall back to provider. No fake OHLC.
+**Talking points:** Freshness mirrors backend `PriceFreshnessPolicy`. Quote tables use the same chip language. No fake OHLC.
 
 ---
 
@@ -49,49 +49,55 @@ Open http://localhost:3000. Prefer **Dark** theme for screenshots/video.
 
 1. Summary cards (value, invested, P&L)
 2. Performance chart (1D / 7D / 30D / All) + base currency TRY/USD/EUR
-3. Allocation donuts
-4. Add a small buy (optional) to show ledger + average-cost
+3. Holdings: **Stale** mark chip when price is not fresh (not a cryptic warning glyph)
+4. Add a small buy (optional) for ledger + average-cost
 
-**Talking points:** Performance is transaction replay + local history with an explicit fallback policy (history → tx price → live). Coverage Full/Partial/Empty is returned honestly.
-
----
-
-## 4. News + Calendar (45s)
-
-**Show:** `/news` then `/calendar`
-
-1. Aggregated RSS list (publisher policy: blocked scrapers don’t fake full text)
-2. Open an article → summary / body when available + “Open original”
-3. Calendar: this week’s macro events (server-cached)
-
-**Talking points:** v1.0 = **news aggregation**. Canonical “Also reported by” / symbol intelligence is **v1.1** ([ROADMAP.md](../ROADMAP.md)).
+**Talking points:** Performance is transaction replay + local history with an explicit Full/Partial/Empty coverage note.
 
 ---
 
-## 5. Ops close (30s)
+## 4. News intelligence + feed health (45–60s)
 
-**Show briefly:**
+**Show:** `/news`
 
+1. Category / Importance / Sentiment filters (canonical enrichment)
+2. Expand **Feed status** — per-RSS Ok / Degraded / Down, last success, latency, fail streak
+3. Open an article → coverage (“Also reported by”) + taxonomy badges
+4. Empty/error panels use shared status language (why empty, not a blank void)
+
+**Talking points:** v1.1 news intelligence is rule-based (no LLM). Provider health is persisted per feed and already exposed by API — the UI makes ops trustable.
+
+---
+
+## 5. Calendar Watch (30–45s)
+
+**Show:** `/calendar`
+
+1. Times in **Turkey (UTC+3)**
+2. Broadcast-eligible speeches: Watch / Live · Watch; document releases stay Released without Watch
+3. Awaiting stream vs calendar slot (no false “Just released” while YouTube is still counting down)
+
+**Talking points:** Event layer ≠ broadcast layer. Sticky live while `isLiveNow`; waiting room allowed early.
+
+---
+
+## 6. Ops close (30s)
+
+**Show:**
+
+- Footer: hub mode · News feed status · `API /health`
 - http://localhost:5080/health
-- Mention: one-command Docker (API + Frontend + Postgres + Redis), GitHub Actions CI, EF migrate on boot
+- One-command Docker (API + Frontend + Postgres + Redis), CI, EF migrate on boot
 
-**Close line:** “v1.0 is a shippable market intelligence demo. v1.1 is a separate Financial News Intelligence track — documented, not bolted onto this release.”
-
----
-
-## Optional deep-dives (if asked)
-
-| Topic | Point to |
-|-------|----------|
-| Clean Architecture | `src/Vistex.{Domain,Application,Infrastructure,Api}` |
-| Cache | README “Caching strategy” + chart cache-aside diagram |
-| History | `PriceHistoryRecorder`, retention worker |
-| News ingest | `NewsRefreshWorker` → RSS → URL normalize → title dedupe → Postgres |
-| Tests | `dotnet test` unit + integration |
+**Close line:** “Vistex is a shippable market intelligence demo with honest live/ops signals — refine before expand, no fabricated fills.”
 
 ---
 
-## Screenshot checklist
+## Screenshot checklist (optional)
 
-- `home.jpg` / `heatmap.jpg`, `portfolio.png`, `asset.png`, `news.png`, `calendar.png`
-
+- [ ] Connection status bar `Live` / `Polling`
+- [ ] Asset Fresh/Delayed/Stale chip
+- [ ] News Feed status expanded
+- [ ] Calendar Watch + TR time
+- [ ] Portfolio Stale mark + performance Partial note
+- [ ] Footer trust links

@@ -3,31 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PageShell } from "@/components/PageShell";
+import { SymbolChips } from "@/components/SymbolChips";
 import { useLiveNews } from "@/hooks/useLiveQuotes";
 import { getNewsDetail } from "@/lib/newsDetailCache";
 import { formatRelativeTime } from "@/lib/format";
 import { reliabilityBand } from "@/lib/freshness";
+import { resolveNewsImageUrl } from "@/lib/newsImages";
 import type { NewsArticleDetail } from "@/lib/types";
 
 type Props = {
   id: string;
 };
-
-function isUsableNewsImage(url?: string | null): boolean {
-  if (!url) {
-    return false;
-  }
-  const value = url.toLowerCase();
-  return !(
-    value.includes("world_news") ||
-    value.includes("no_image") ||
-    value.includes("placeholder") ||
-    value.includes("default-news") ||
-    value.includes("_108x81") ||
-    value.includes("_100x75") ||
-    value.includes("_80x60")
-  );
-}
 
 export function NewsDetailClient({ id }: Props) {
   const { articles } = useLiveNews();
@@ -85,7 +71,7 @@ export function NewsDetailClient({ id }: Props) {
   }, [id]);
 
   const fetchingBody = !!article && article.contentHtml == null && !error && !bodySettled;
-  const heroUrl = isUsableNewsImage(article?.imageUrl) ? article?.imageUrl : null;
+  const heroUrl = resolveNewsImageUrl(article?.imageUrl);
 
   return (
     <PageShell title={article?.title ?? seed?.title ?? "Article"} reveal={false}>
@@ -131,6 +117,21 @@ export function NewsDetailClient({ id }: Props) {
             ) : null}
           </div>
 
+          {article.symbols && article.symbols.length > 0 ? (
+            <div className="news-detail__symbols">
+              <p className="news-detail__symbols-label">Related assets</p>
+              <SymbolChips symbols={article.symbols} limit={10} />
+              {article.symbols[0] ? (
+                <Link
+                  href={`/news?symbol=${encodeURIComponent(article.symbols[0])}`}
+                  className="news-detail__symbols-more"
+                >
+                  More on {article.symbols[0]}
+                </Link>
+              ) : null}
+            </div>
+          ) : null}
+
           {article.alsoReportedBy && article.alsoReportedBy.length > 0 ? (
             <div className="news-detail__also">
               <p className="news-detail__also-label">Also reported by</p>
@@ -148,7 +149,7 @@ export function NewsDetailClient({ id }: Props) {
 
           {heroUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={heroUrl} alt="" className="news-detail__hero" />
+            <img src={heroUrl} alt="" className="news-detail__hero" referrerPolicy="no-referrer" />
           ) : null}
 
           {article.contentHtml ? (

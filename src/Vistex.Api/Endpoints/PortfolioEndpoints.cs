@@ -76,6 +76,33 @@ public static class PortfolioEndpoints
             .Produces(StatusCodes.Status200OK)
             .Produces(StatusCodes.Status400BadRequest);
 
+        group.MapGet("/related-calendar", async (
+                string? baseCurrency,
+                IPortfolioBookCalendarService bookCalendar,
+                CancellationToken cancellationToken) =>
+            {
+                var currency = string.IsNullOrWhiteSpace(baseCurrency)
+                    ? "TRY"
+                    : baseCurrency.Trim().ToUpperInvariant();
+
+                if (!PortfolioService.SupportedBaseCurrencies.Contains(currency))
+                {
+                    return Results.BadRequest(new
+                    {
+                        error =
+                            $"Invalid baseCurrency '{baseCurrency}'. Expected one of: " +
+                            string.Join(", ", PortfolioService.SupportedBaseCurrencies) + ".",
+                    });
+                }
+
+                var data = await bookCalendar.GetBookRelatedAsync(currency, cancellationToken);
+                return Results.Ok(new { data });
+            })
+            .WithName("GetPortfolioRelatedCalendar")
+            .WithOpenApi()
+            .Produces(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status400BadRequest);
+
         group.MapGet("/transactions", async (
                 IPortfolioService portfolioService,
                 CancellationToken cancellationToken) =>

@@ -9,7 +9,7 @@ import { Reveal } from "@/components/Reveal";
 import { useLiveQuotes } from "@/hooks/useLiveQuotes";
 import { fetchAssetProfile, fetchAssetIntelligence, fetchNews, fetchNewsImpact, fetchRelatedCalendar } from "@/lib/api";
 import { formatPercent, formatPrice, formatRelativeTime } from "@/lib/format";
-import { formatMarketNextChange, getQuoteFreshness } from "@/lib/freshness";
+import { formatMarketNextChange, formatFreshnessChip, getQuoteFreshness } from "@/lib/freshness";
 import { prefetchNewsDetail } from "@/lib/newsDetailCache";
 import type {
   AssetIntelligence,
@@ -63,11 +63,10 @@ function formatCalendarCountdown(whenIso: string, nowMs: number): string {
   const totalMinutes = Math.max(0, Math.round(abs / 60_000));
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
-  if (Math.abs(delta) <= 5 * 60 * 1000) return "Live now";
   if (delta > 0) {
     return hours > 0 ? `in ${hours}h ${minutes}m` : `in ${minutes}m`;
   }
-  return "Released";
+  return hours > 0 ? `${hours}h ${minutes}m ago` : `${minutes}m ago`;
 }
 
 function relatedEventTypeLabel(value?: string | null): string {
@@ -250,8 +249,7 @@ export function AssetDetailPage({ symbol }: Props) {
           <div className="asset-detail__chips">
             {fresh ? (
               <span className={`quote-fresh quote-fresh--${fresh.tone}`}>
-                {fresh.tone === "fresh" ? "Fresh" : fresh.tone === "delayed" ? "Delayed" : "Stale"} ·{" "}
-                {fresh.label}
+                {formatFreshnessChip(fresh)}
               </span>
             ) : null}
             {intel ? (
@@ -261,14 +259,35 @@ export function AssetDetailPage({ symbol }: Props) {
               </span>
             ) : null}
             {typeof intel?.portfolioWeightPercent === "number" ? (
-              <span className="asset-detail__chip">
+              <Link href="/portfolio" className="asset-detail__chip asset-detail__chip--link">
                 Portfolio {intel.portfolioWeightPercent.toFixed(1)}%
-              </span>
+              </Link>
+            ) : null}
+            {intel && intel.newsCoverage24h > 0 ? (
+              <Link
+                href={`/news?symbol=${encodeURIComponent(quote.symbol)}`}
+                className="asset-detail__chip asset-detail__chip--link"
+              >
+                {intel.newsCoverage24h} stor{intel.newsCoverage24h === 1 ? "y" : "ies"} · 24h
+              </Link>
             ) : null}
             {intel && intel.highImportanceCount24h > 0 ? (
-              <span className="asset-detail__chip">
+              <Link
+                href={`/news?symbol=${encodeURIComponent(quote.symbol)}`}
+                className="asset-detail__chip asset-detail__chip--link"
+              >
                 High stories {intel.highImportanceCount24h}
-              </span>
+              </Link>
+            ) : null}
+            {intel?.nextCalendarEvent ? (
+              <Link
+                href={`/calendar#${encodeURIComponent(intel.nextCalendarEvent.id)}`}
+                className="asset-detail__chip asset-detail__chip--link"
+                title={intel.nextCalendarEvent.title}
+              >
+                Next · {intel.nextCalendarEvent.currency} ·{" "}
+                {formatCalendarCountdown(intel.nextCalendarEvent.when, nowMs)}
+              </Link>
             ) : null}
             {intel?.latestHighImportance ? (
               <Link
@@ -367,6 +386,12 @@ export function AssetDetailPage({ symbol }: Props) {
           {coverage != null && coverage > 0 ? (
             <span className="asset-detail__news-badge">{coverage} active</span>
           ) : null}
+          <Link
+            href={`/news?symbol=${encodeURIComponent(quote.symbol)}`}
+            className="asset-detail__section-link"
+          >
+            See all
+          </Link>
         </h3>
         {relatedNews.length === 0 ? (
           <p className="empty empty--inset">No related headlines right now.</p>

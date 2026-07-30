@@ -67,9 +67,17 @@ public static class MarketEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         group.MapPost("/ingest", async (
+                IHostEnvironment environment,
                 IMarketDataIngestionService ingestionService,
                 CancellationToken cancellationToken) =>
             {
+                // Workers already refresh quotes. Public ingest burns provider credits —
+                // keep the manual trigger for local Development only.
+                if (!environment.IsDevelopment())
+                {
+                    return Results.NotFound();
+                }
+
                 var result = await ingestionService.IngestAsync(cancellationToken);
                 return Results.Ok(new
                 {
@@ -79,7 +87,8 @@ public static class MarketEndpoints
             })
             .WithName("IngestMarketData")
             .WithOpenApi()
-            .Produces(StatusCodes.Status200OK);
+            .Produces(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
 
         return group;
     }

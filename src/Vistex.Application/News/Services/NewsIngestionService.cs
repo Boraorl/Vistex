@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Vistex.Application.News.Deduplication;
 using Vistex.Application.News.Dtos;
+using Vistex.Application.News.Filtering;
 using Vistex.Application.News.Interfaces;
 using Vistex.Application.News.Models;
 using Vistex.Application.News.Options;
@@ -46,12 +47,19 @@ public sealed class NewsIngestionService(
         var toInsert = new List<NewsArticle>();
         var seenNormalizedUrls = new HashSet<string>(StringComparer.Ordinal);
         var duplicatesDetected = 0;
+        var skippedOffTopic = 0;
         var fetchedAt = DateTimeOffset.UtcNow;
 
         foreach (var item in rawItems)
         {
             if (string.IsNullOrWhiteSpace(item.Title) || string.IsNullOrWhiteSpace(item.Url))
             {
+                continue;
+            }
+
+            if (!TurkishFinanceNewsFilter.ShouldIngest(item.Source, item.Title, item.Summary))
+            {
+                skippedOffTopic++;
                 continue;
             }
 
@@ -102,6 +110,13 @@ public sealed class NewsIngestionService(
             }
         }
 
+        if (skippedOffTopic > 0)
+        {
+            logger.LogInformation(
+                "Skipped {Count} off-topic TR feed items (finance relevance filter)",
+                skippedOffTopic);
+        }
+
         if (toInsert.Count > 0)
         {
             await store.AddRangeAsync(toInsert, cancellationToken);
@@ -143,7 +158,83 @@ public sealed class NewsIngestionService(
             }
         }
 
+        var reconciled = await ReconcileRecentDuplicatesAsync(
+            window,
+            options.Value.DuplicateTitleThreshold,
+            cancellationToken);
+        if (reconciled > 0)
+        {
+            duplicatesDetected += reconciled;
+            logger.LogInformation("Reconciled {Count} near-duplicate headlines into coverage links", reconciled);
+            await newsNotifier.NotifyNewsUpdatedAsync([], cancellationToken);
+        }
+
         return new NewsIngestionResult(toInsert.Count, duplicatesDetected, providerErrors);
+    }
+
+    /// <summary>
+    /// Second pass: link already-persisted canonicals that look like the same story
+    /// (catches near-misses from earlier cycles after similarity improvements).
+    /// Older article stays canonical; newer becomes the duplicate evidence row.
+    /// </summary>
+    private async Task<int> ReconcileRecentDuplicatesAsync(
+        TimeSpan window,
+        double threshold,
+        CancellationToken cancellationToken)
+    {
+        var canonicals = (await store.GetRecentCanonicalAsync(window, cancellationToken))
+            .OrderBy(a => a.PublishedAt)
+            .ThenBy(a => a.FetchedAt)
+            .ToList();
+
+        if (canonicals.Count < 2)
+        {
+            return 0;
+        }
+
+        var linked = new HashSet<Guid>();
+        var reconciled = 0;
+
+        for (var i = 0; i < canonicals.Count; i++)
+        {
+            var older = canonicals[i];
+            if (linked.Contains(older.Id))
+            {
+                continue;
+            }
+
+            for (var j = i + 1; j < canonicals.Count; j++)
+            {
+                var newer = canonicals[j];
+                if (linked.Contains(newer.Id))
+                {
+                    continue;
+                }
+
+                // Same publisher + near-identical title is usually a URL variant, still collapse.
+                var score = TitleSimilarity.Compute(older.Title, newer.Title);
+                if (score < threshold)
+                {
+                    continue;
+                }
+
+                var tracked = await store.GetTrackedByIdAsync(newer.Id, cancellationToken);
+                if (tracked is null || !tracked.MarkAsDuplicateOf(older.Id))
+                {
+                    continue;
+                }
+
+                linked.Add(newer.Id);
+                reconciled++;
+            }
+        }
+
+        if (reconciled > 0)
+        {
+            await store.SaveChangesAsync(cancellationToken);
+        }
+
+        return reconciled;
     }
 
     private static NewsArticle? FindDuplicate(

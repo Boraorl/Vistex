@@ -3,18 +3,20 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { NewsList } from "@/components/NewsList";
+import { NewsProviderHealthStrip } from "@/components/NewsProviderHealthStrip";
 import { PageSearch } from "@/components/PageSearch";
 import { PageShell } from "@/components/PageShell";
+import { EmptyState, ErrorState } from "@/components/StatusPanel";
 import { useLiveNews } from "@/hooks/useLiveNews";
-import { fetchNews, fetchNewsProviderHealth } from "@/lib/api";
-import type { NewsArticle, NewsProviderHealth } from "@/lib/types";
+import { fetchNews } from "@/lib/api";
+import type { NewsArticle } from "@/lib/types";
 
 const CATEGORIES = ["Macro", "Equity", "Crypto", "FX", "Commodity"] as const;
 const IMPORTANCE = ["High", "Medium", "Low"] as const;
 const SENTIMENTS = ["Positive", "Neutral", "Negative"] as const;
 
 export default function NewsPageClient() {
-  const { articles, error, loading } = useLiveNews();
+  const { articles, error, loading, softFail } = useLiveNews();
   const searchParams = useSearchParams();
   const symbolFilter = searchParams.get("symbol")?.trim().toUpperCase() ?? "";
   const [query, setQuery] = useState("");
@@ -24,23 +26,8 @@ export default function NewsPageClient() {
   const [filteredArticles, setFilteredArticles] = useState<NewsArticle[] | null>(null);
   const [filterLoading, setFilterLoading] = useState(false);
   const [filterError, setFilterError] = useState<string | null>(null);
-  const [providers, setProviders] = useState<NewsProviderHealth[]>([]);
 
   const hasServerFilters = Boolean(symbolFilter || category || importance || sentiment);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetchNewsProviderHealth({ signal: controller.signal })
-      .then((data) => {
-        if (!controller.signal.aborted) {
-          setProviders(data);
-        }
-      })
-      .catch(() => {
-        /* optional strip — ignore failures */
-      });
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     if (!hasServerFilters) {
@@ -130,24 +117,27 @@ export default function NewsPageClient() {
         />
       </div>
 
-      {providers.length > 0 ? (
-        <div className="news-provider-strip" aria-label="News feed health">
-          {providers.map((p) => (
-            <span
-              key={p.providerName}
-              className={`news-provider-chip news-provider-chip--${p.status.toLowerCase()}`}
-              title={p.lastError ?? `${p.lastItemCount} items · ${p.lastLatencyMs}ms`}
-            >
-              {p.providerName}
-              <span className="news-provider-chip__status">{p.status}</span>
-            </span>
-          ))}
-        </div>
+      {error && !hasServerFilters ? (
+        <ErrorState title="News unavailable" message={error} />
       ) : null}
-
-      {error && !hasServerFilters ? <p className="error-banner">{error}</p> : null}
-      {filterError ? <p className="error-banner">{filterError}</p> : null}
+      {filterError ? <ErrorState title="Filter failed" message={filterError} /> : null}
+      {softFail && !error && !hasServerFilters ? (
+        <p className="soft-fail-banner" role="status">
+          Showing last good headlines — news refresh failed.
+        </p>
+      ) : null}
+      <NewsProviderHealthStrip />
       {busy ? <p className="empty">Loading…</p> : null}
+      {!busy && list.length === 0 && !error && !filterError ? (
+        <EmptyState
+          title="No headlines match"
+          body={
+            hasServerFilters
+              ? "Try clearing category, importance, or sentiment filters."
+              : "Feeds may still be ingesting — check Feed status below the filters, or retry shortly."
+          }
+        />
+      ) : null}
       <NewsList articles={list} loading={busy} />
     </PageShell>
   );

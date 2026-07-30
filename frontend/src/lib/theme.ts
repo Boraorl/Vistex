@@ -40,12 +40,6 @@ export function saveTheme(theme: Theme): void {
   }
 }
 
-/**
- * Inline no-flash script for <head>.
- * Runs before paint and sets `data-theme` from localStorage.
- * SSR always emits `data-theme="dark"` on <html>; this script may change it
- * to "light". That intentional mismatch is allowed via suppressHydrationWarning
- * on <html> — do not remove that attribute or this hydration error returns.
- */
+/** Sets data-theme before paint; keep suppressHydrationWarning on <html>. */
 export const THEME_NO_FLASH_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_STORAGE_KEY}");if(t==="dim"){t="dark";}if(t!=="light"&&t!=="dark"){t="dark";}document.documentElement.setAttribute("data-theme",t);}catch(e){document.documentElement.setAttribute("data-theme","dark");}})();`;
 

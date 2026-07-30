@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SymbolChips } from "@/components/SymbolChips";
 import { formatRelativeTime } from "@/lib/format";
+import { resolveNewsImageUrl } from "@/lib/newsImages";
 import { prefetchNewsDetail } from "@/lib/newsDetailCache";
 import type { NewsArticle } from "@/lib/types";
 
@@ -13,7 +15,18 @@ type Props = {
 
 function NewsThumb({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
-  if (failed || !isUsableNewsImage(src)) {
+  const [loaded, setLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const resolved = resolveNewsImageUrl(src);
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img?.complete && img.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, [resolved]);
+
+  if (failed || !resolved) {
     return null;
   }
 
@@ -21,33 +34,23 @@ function NewsThumb({ src }: { src: string }) {
     <span className="news-item__media" aria-hidden>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={src}
+        ref={imgRef}
+        src={resolved}
         alt=""
-        className="news-item__thumb"
+        className={`news-item__thumb${loaded ? " news-item__thumb--loaded" : ""}`}
         width={108}
         height={78}
         loading="lazy"
         decoding="async"
+        referrerPolicy="no-referrer"
+        onLoad={() => setLoaded(true)}
         onError={() => setFailed(true)}
       />
     </span>
   );
 }
 
-function isUsableNewsImage(url: string): boolean {
-  const value = url.toLowerCase();
-  return !(
-    value.includes("world_news") ||
-    value.includes("no_image") ||
-    value.includes("placeholder") ||
-    value.includes("default-news") ||
-    value.includes("_108x81") ||
-    value.includes("_100x75") ||
-    value.includes("_80x60")
-  );
-}
-
-/** Feed: Importance only — Coverage / Conf / Reliability live on the detail page. */
+/** Importance chip on the feed list. */
 function TaxonomyBadges({ article }: { article: NewsArticle }) {
   if (!article.importance) {
     return null;
@@ -64,12 +67,9 @@ function TaxonomyBadges({ article }: { article: NewsArticle }) {
   );
 }
 
-export function NewsList({ articles, loading }: Props) {
+export function NewsList({ articles }: Props) {
   if (articles.length === 0) {
-    if (loading) {
-      return null;
-    }
-    return <p className="empty">No news yet.</p>;
+    return null;
   }
 
   return (
@@ -98,6 +98,9 @@ export function NewsList({ articles, loading }: Props) {
               </span>
             </span>
           </Link>
+          {article.symbols && article.symbols.length > 0 ? (
+            <SymbolChips symbols={article.symbols} limit={4} className="news-item__symbols" />
+          ) : null}
         </li>
       ))}
     </ul>

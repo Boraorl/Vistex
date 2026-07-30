@@ -7,12 +7,7 @@ using Vistex.Infrastructure.Persistence;
 
 namespace Vistex.Infrastructure.Market;
 
-/// <summary>
-/// EF-backed 1-minute close-price bucket store. One row per (symbol, minute);
-/// a tick landing in an already-recorded minute overwrites that bucket's close
-/// instead of appending — keeps the table bounded by (symbols × elapsed minutes)
-/// rather than by how chatty ingestion is.
-/// </summary>
+/// <summary>EF-backed 1-minute close-price bucket store; one row per (symbol, minute).</summary>
 public sealed class PriceHistoryStore(VistexDbContext dbContext) : IPriceHistoryStore
 {
     public async Task<PriceHistoryWriteResult> RecordManyAsync(
@@ -25,7 +20,7 @@ public sealed class PriceHistoryStore(VistexDbContext dbContext) : IPriceHistory
             return new PriceHistoryWriteResult(0, 0);
         }
 
-        // Last tick wins per (symbol, minute) — that's literally what "close of the minute" means.
+        // Last tick wins per (symbol, minute).
         var buckets = validTicks
             .Select(t => new
             {
@@ -89,9 +84,7 @@ public sealed class PriceHistoryStore(VistexDbContext dbContext) : IPriceHistory
 
     public async Task<int> DeleteOlderThanAsync(DateTimeOffset cutoffUtc, CancellationToken cancellationToken = default)
     {
-        // A plain load + RemoveRange (vs. ExecuteDeleteAsync) trades a little efficiency for
-        // portability across providers; at 90-day/1-minute-bucket scale this is still cheap,
-        // and it keeps the retention job's behavior testable without a live Postgres instance.
+        // Load + RemoveRange instead of ExecuteDeleteAsync for provider portability and testability.
         var stale = await dbContext.PriceHistoryPoints
             .Where(p => p.BucketStartUtc < cutoffUtc)
             .ToListAsync(cancellationToken);

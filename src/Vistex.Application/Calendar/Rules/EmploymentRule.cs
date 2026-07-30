@@ -15,13 +15,16 @@ public sealed class EmploymentRule : ICalendarRelevanceRule
             return 0;
         }
 
-        var ccy = CalendarAssetProfiles.CurrencyCode(evt.Currency);
+        if (!CalendarAssetProfiles.IsMacroCurrencyFor(asset, evt.Currency))
+        {
+            return CalendarAssetProfiles.UsdRiskSpilloverPoints(asset, evt);
+        }
 
         return asset.Type switch
         {
-            AssetType.Forex when CalendarAssetProfiles.PrimaryCurrencies(asset).Contains(ccy) => 28,
-            AssetType.Forex => 0,
+            AssetType.Forex => 28,
             AssetType.Crypto => 28,
+            AssetType.Equity or AssetType.Bist => 16,
             AssetType.Commodity when CalendarAssetProfiles.IsMetalFamily(asset.Symbol) => 22,
             AssetType.Commodity when CalendarAssetProfiles.IsOilFamily(asset.Symbol) => 10,
             AssetType.Commodity => 12,

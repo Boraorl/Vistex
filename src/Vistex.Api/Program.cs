@@ -106,9 +106,7 @@ try
 }
 catch (Exception ex) when (ex is not Microsoft.Extensions.Hosting.HostAbortedException)
 {
-    // HostAbortedException is intentionally thrown by tooling that only needs the built host
-    // (WebApplicationFactory in integration tests, `dotnet ef` design-time services) — letting
-    // it propagate is what makes those work; swallowing it here would break both.
+    // Thrown by tooling that only needs the built host (test factory, `dotnet ef`); let it propagate.
     Log.Fatal(ex, "Application terminated unexpectedly");
 }
 finally

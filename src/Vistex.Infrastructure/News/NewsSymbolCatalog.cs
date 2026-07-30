@@ -10,7 +10,25 @@ public sealed class NewsSymbolCatalog(
     VistexDbContext dbContext,
     IMemoryCache memoryCache) : INewsSymbolCatalog
 {
-    private const string CacheKey = "news-symbol-catalog-v2";
+    private const string CacheKey = "news-symbol-catalog-v5";
+
+    /// <summary>
+    /// Crypto base codes that are also common English words — never auto-alias.
+    /// </summary>
+    private static readonly HashSet<string> AmbiguousCryptoBases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "flow", "render", "near", "link", "atom", "move", "beam", "one", "ton", "dot", "uni", "apt",
+    };
+
+    /// <summary>
+    /// Crypto base codes (3 letters) safe to auto-match as whole words.
+    /// </summary>
+    private static readonly HashSet<string> SafeShortCryptoBases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "btc", "eth", "xrp", "bnb", "trx", "ltc", "xlm", "sol", "ada", "avax",
+        "doge", "matic", "shib", "aave", "mkr", "hbar", "inj", "sui", "tao",
+        "wif", "pepe", "bonk", "rndr",
+    };
 
     /// <summary>Hand-tuned aliases (equity majors + crypto + FX + commodities).</summary>
     private static readonly Dictionary<string, string[]> StaticAliases = new(StringComparer.OrdinalIgnoreCase)
@@ -23,26 +41,26 @@ public sealed class NewsSymbolCatalog(
         ["ADAUSD"] = ["cardano", "ada"],
         ["AVAXUSD"] = ["avalanche", "avax"],
         ["BNBUSD"] = ["binance", "bnb", "bnb chain"],
-        ["DOTUSD"] = ["polkadot", "dot"],
-        ["LINKUSD"] = ["chainlink", "link"],
+        ["DOTUSD"] = ["polkadot"],
+        ["LINKUSD"] = ["chainlink"],
         ["MATICUSD"] = ["polygon", "matic"],
         ["TRXUSD"] = ["tron", "trx"],
-        ["TONUSD"] = ["toncoin", "ton"],
-        ["NEARUSD"] = ["near protocol", "near"],
-        ["UNIUSD"] = ["uniswap", "uni"],
+        ["TONUSD"] = ["toncoin"],
+        ["NEARUSD"] = ["near protocol"],
+        ["UNIUSD"] = ["uniswap"],
         ["LTCUSD"] = ["litecoin", "ltc"],
-        ["ATOMUSD"] = ["cosmos", "atom"],
-        ["APTUSD"] = ["aptos", "apt"],
+        ["ATOMUSD"] = ["cosmos"],
+        ["APTUSD"] = ["aptos"],
         ["SUIUSD"] = ["sui"],
         ["SHIBUSD"] = ["shiba", "shib"],
         ["PEPEUSD"] = ["pepe"],
         ["AAVEUSD"] = ["aave"],
-        ["MKRUSD"] = ["maker", "mkr", "makerdao"],
+        ["MKRUSD"] = ["makerdao", "mkr"],
         ["XLMUSD"] = ["stellar", "xlm"],
         ["HBARUSD"] = ["hedera", "hbar"],
-        ["ARBUSD"] = ["arbitrum", "arb"],
+        ["ARBUSD"] = ["arbitrum"],
         ["OPUSD"] = ["optimism"],
-        ["RENDERUSD"] = ["render", "rndr"],
+        ["RENDERUSD"] = ["render network", "rndr"],
         ["INJUSD"] = ["injective", "inj"],
         ["TAOUSD"] = ["bittensor", "tao"],
         ["WIFUSD"] = ["dogwifhat", "wif"],
@@ -59,31 +77,54 @@ public sealed class NewsSymbolCatalog(
         ["AMD"] = ["amd", "advanced micro"],
         ["INTC"] = ["intel"],
         ["MU"] = ["micron"],
-        ["THYAO"] = ["thy", "turkish airlines"],
-        ["GARAN"] = ["garanti", "garanti bbva"],
+        ["THYAO"] = ["thy", "turkish airlines", "türk hava yolları", "turk hava yollari"],
+        ["GARAN"] = ["garanti", "garanti bbva", "garanti bankası", "garanti bankasi"],
         ["AKBNK"] = ["akbank"],
-        ["ISCTR"] = ["isbank", "is bank"],
-        ["EREGL"] = ["erdemir"],
+        ["ISCTR"] = ["isbank", "işbank", "is bank", "iş bankası", "is bankasi", "Türkiye İş Bankası"],
+        ["YKBNK"] = ["yapı kredi", "yapi kredi", "yapikredi"],
+        ["VAKBN"] = ["vakıfbank", "vakifbank", "vakıf bank"],
+        ["HALKB"] = ["halkbank", "halk bankası"],
+        ["EREGL"] = ["erdemir", "ereğli demir"],
+        // Bare "koç"/"koc" is too loose (and "koç"→"ko" used to substring-hit "Korean").
+        ["KCHOL"] = ["koç holding", "koc holding"],
+        ["SAHOL"] = ["sabancı holding", "sabanci holding", "sabancı", "sabanci"],
+        ["BIMAS"] = ["bim", "bım"],
+        ["TUPRS"] = ["tüpraş", "tupras"],
         ["ASELS"] = ["aselsan"],
-        ["BIMAS"] = ["bim"],
-        ["KCHOL"] = ["koc holding"],
-        ["USDTRY"] = ["usd/try", "usd try", "us dollar", "greenback", "fed", "fomc", "dollar"],
-        ["EURTRY"] = ["eur/try", "eur try", "euro", "ecb"],
+        ["TCELL"] = ["turkcell", "türkcell"],
+        ["SISE"] = ["şişecam", "sisecam"],
+        ["FROTO"] = ["ford otosan", "otosan"],
+        ["TOASO"] = ["tofaş", "tofas"],
+        ["PGSUS"] = ["pegasus"],
+        ["TAVHL"] = ["tav havalimanları", "tav airports", "tav air"],
+        ["ARCLK"] = ["arçelik", "arcelik"],
+        ["PETKM"] = ["petkim"],
+        ["SASA"] = ["sasa polyester"],
+        ["KOZAL"] = ["koza altın", "koza gold", "kozal"],
+        ["ALARK"] = ["alarko"],
+        ["ASTOR"] = ["astor enerji"],
+        ["ENKAI"] = ["enka inşaat", "enka construction"],
+        ["EKGYO"] = ["emlak konut", "ekgyo"],
+        ["KRDMD"] = ["kardemir"],
+        ["MGROS"] = ["migros"],
+        ["ULKER"] = ["ülker", "ulker"],
+        ["USDTRY"] = ["usd/try", "usd try", "us dollar", "greenback", "fed", "fomc", "dollar", "dolar", "tcmb", "merkez bankası"],
+        ["EURTRY"] = ["eur/try", "eur try", "euro", "ecb", "avro"],
         ["GBPTRY"] = ["gbp/try", "gbp try", "sterling", "pound", "boe", "bank of england"],
         ["JPYTRY"] = ["jpy/try", "jpy try", "yen", "boj", "bank of japan"],
         ["CHFTRY"] = ["chf/try", "swiss franc", "snb"],
         ["AUDTRY"] = ["aud/try", "aussie", "rba", "australian dollar"],
         ["CADTRY"] = ["cad/try", "loonie", "canadian dollar", "boc"],
         ["CNYTRY"] = ["cny/try", "yuan", "renminbi", "pboc"],
-        ["XAUUSD"] = ["gold", "bullion", "xau"],
-        ["XAGUSD"] = ["silver", "xag"],
+        ["XAUUSD"] = ["gold", "bullion", "xau", "altın", "altin"],
+        ["XAGUSD"] = ["silver", "xag", "gümüş", "gumus"],
         ["BRENTUSD"] = ["brent", "crude oil", "brent crude"],
-        ["WTIUSD"] = ["wti", "wti crude", "crude"],
+        ["WTIUSD"] = ["wti", "wti crude"],
         ["NGUSD"] = ["natural gas", "natgas"],
-        ["HGUSD"] = ["copper"],
-        ["WHEATUSD"] = ["wheat"],
-        ["CORNUSD"] = ["corn"],
-        ["COFFEEUSD"] = ["coffee"],
+        ["HGUSD"] = ["copper", "bakır", "bakir"],
+        ["WHEATUSD"] = ["wheat", "buğday", "bugday"],
+        ["CORNUSD"] = ["corn", "mısır", "misir"],
+        ["COFFEEUSD"] = ["coffee", "kahve"],
     };
 
     private static readonly Dictionary<string, string[]> FxBaseAliases = new(StringComparer.OrdinalIgnoreCase)
@@ -155,13 +196,17 @@ public sealed class NewsSymbolCatalog(
         var upper = symbol.ToUpperInvariant();
         var type = assetType.ToLowerInvariant();
 
-        // Crypto BTCUSD → btc, bitcoin (name already matched separately)
+        // Crypto BTCUSD → btc (only safe short bases; never auto-add uni/near/link/flow…)
         if (type.Contains("crypto", StringComparison.Ordinal)
             && upper.EndsWith("USD", StringComparison.Ordinal)
             && upper.Length > 3)
         {
             var baseCode = upper[..^3].ToLowerInvariant();
-            if (baseCode.Length >= 3)
+            if (AmbiguousCryptoBases.Contains(baseCode))
+            {
+                // Prefer static multi-word aliases only.
+            }
+            else if (baseCode.Length >= 4 || SafeShortCryptoBases.Contains(baseCode))
             {
                 set.Add(baseCode);
             }
@@ -185,13 +230,13 @@ public sealed class NewsSymbolCatalog(
             }
         }
 
-        // Commodity bases
+        // Commodity bases (brent/wti/xau… — skip ultra-short / ambiguous)
         if (type.Contains("commodity", StringComparison.Ordinal)
             && upper.EndsWith("USD", StringComparison.Ordinal)
             && upper.Length > 3)
         {
             var baseCode = upper[..^3].ToLowerInvariant();
-            if (baseCode.Length >= 3)
+            if (baseCode.Length >= 4)
             {
                 set.Add(baseCode);
             }

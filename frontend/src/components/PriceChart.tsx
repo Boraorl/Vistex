@@ -15,11 +15,7 @@ const PAD_Y = 12;
 
 type PlottedPoint = { x: number; y: number; point: ChartPoint };
 
-/**
- * Minimal dependency-free SVG line/area chart. Built in-house (rather than
- * pulling in a charting library) so it can inherit the site's theme colors
- * and stay light on a page that already renders a lot of live-updating rows.
- */
+/** Minimal dependency-free SVG line/area chart. */
 export function PriceChart({ points, formatPrice, formatTime }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);

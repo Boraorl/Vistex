@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { fetchNewsImpact } from "@/lib/api";
 import { formatPercent, formatPrice } from "@/lib/format";
 import { getQuoteFreshness } from "@/lib/freshness";
 import type { Quote } from "@/lib/types";
@@ -18,7 +19,7 @@ const FILTERS: Array<{ key: FilterKey; label: string; type?: string }> = [
   { key: "commodity", label: "Commodities", type: "Commodity" },
 ];
 
-/** How many of the top movers (when sorted by move) render as larger tiles. */
+/** Larger tile count for top movers. */
 const BIG_TILE_COUNT = 3;
 /** How long a tile keeps its "just updated" flash ring after a live price change. */
 const FLASH_DURATION_MS = 900;
@@ -27,11 +28,7 @@ function tone(pct: number | null): "up" | "down" | "flat" {
   return pct === null || pct === 0 ? "flat" : pct > 0 ? "up" : "down";
 }
 
-/**
- * Dark red → gray → dark green, banded (not linear) by |%change| — small
- * moves stay subtle, big moves get visibly more saturated, matching how
- * TradingView-style heatmaps read at a glance.
- */
+/** Dark red → gray → dark green, banded (not linear) by |%change|. */
 function heatBackground(pct: number | null): string {
   const t = tone(pct);
   if (t === "flat") {
@@ -89,11 +86,7 @@ function useUpdatedLabel(quotes: Quote[]): string {
   return label;
 }
 
-/**
- * Tracks which symbols just changed price so their tile can flash briefly —
- * cheap "this is alive" feedback for SignalR pushes without re-rendering
- * anything beyond the affected tiles' flash state.
- */
+/** Tracks which symbols just changed price so their tile can flash briefly. */
 function useFlashOnPriceChange(quotes: Quote[]): Map<string, "up" | "down"> {
   const previousPrices = useRef<Map<string, number>>(new Map());
   const timers = useRef<Map<string, number>>(new Map());
@@ -163,26 +156,37 @@ function HeatmapTile({
   flash,
   large,
   nowMs,
+  articleCount,
 }: {
   quote: Quote;
   flash: "up" | "down" | undefined;
   large: boolean;
   nowMs: number;
+  articleCount?: number;
 }) {
   const t = tone(quote.changePercent24h);
   const fresh = getQuoteFreshness(quote.quotedAt, nowMs, quote.source, quote.type);
+  const impactTitle =
+    articleCount && articleCount > 0
+      ? `${articleCount} linked stor${articleCount === 1 ? "y" : "ies"} · 24h`
+      : `Open ${quote.symbol}`;
 
   return (
     <Link
       href={`/asset/${quote.symbol}`}
       className={`heatmap__tile${large ? " heatmap__tile--lg" : ""}`}
-      title={`Open ${quote.symbol} — related news on asset page`}
+      title={impactTitle}
       data-tone={t}
       data-flash={flash}
       data-fresh={fresh?.tone ?? "stale"}
       style={{ background: heatBackground(quote.changePercent24h) }}
     >
       <span className="heatmap__tile-tag">{typeTag(quote.type)}</span>
+      {articleCount && articleCount > 0 ? (
+        <span className="heatmap__tile-impact" aria-label={impactTitle}>
+          {articleCount}
+        </span>
+      ) : null}
       <span
         className={`heatmap__tile-live${fresh ? ` heatmap__tile-live--${fresh.tone}` : ""}`}
         aria-hidden
@@ -231,12 +235,32 @@ export function MarketHeatmap({ quotes, loading }: Props) {
   const [filter, setFilter] = useState<FilterKey>("all");
   const [sortMode, setSortMode] = useState<SortMode>("movers");
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [impactBySymbol, setImpactBySymbol] = useState<Map<string, number>>(() => new Map());
   const flashes = useFlashOnPriceChange(quotes);
   const updatedLabel = useUpdatedLabel(quotes);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
     return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchNewsImpact(24, 80, { signal: controller.signal })
+      .then((rows) => {
+        if (controller.signal.aborted) return;
+        const map = new Map<string, number>();
+        for (const row of rows) {
+          map.set(row.symbol.toUpperCase(), row.articleCount);
+        }
+        setImpactBySymbol(map);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setImpactBySymbol(new Map());
+        }
+      });
+    return () => controller.abort();
   }, []);
 
   const filtered = useMemo(() => {
@@ -249,8 +273,7 @@ export function MarketHeatmap({ quotes, loading }: Props) {
       if (sortMode === "alpha") {
         return a.symbol.localeCompare(b.symbol, "en", { sensitivity: "base" });
       }
-      // No market-cap data to rank by — biggest absolute daily move first,
-      // alphabetical as a stable tiebreaker.
+      // No market-cap data; sort by biggest absolute daily move, alphabetical tiebreak.
       const magA = Math.abs(a.changePercent24h ?? 0);
       const magB = Math.abs(b.changePercent24h ?? 0);
       if (magA !== magB) {
@@ -362,6 +385,7 @@ export function MarketHeatmap({ quotes, loading }: Props) {
               flash={flashes.get(quote.symbol.toUpperCase())}
               large={sortMode === "movers" && index < BIG_TILE_COUNT}
               nowMs={nowMs}
+              articleCount={impactBySymbol.get(quote.symbol.toUpperCase())}
             />
           ))}
         </div>

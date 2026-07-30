@@ -4,7 +4,7 @@ import type { NewsArticleDetail } from "@/lib/types";
 const inflight = new Map<string, Promise<NewsArticleDetail>>();
 const resolved = new Map<string, NewsArticleDetail>();
 
-/** Warm the detail cache on hover so the click often hits an in-flight or finished fetch. */
+/** Prefetch detail on hover. */
 export function prefetchNewsDetail(id: string): void {
   if (!id || resolved.has(id) || inflight.has(id)) {
     return;

@@ -31,4 +31,24 @@ public class TitleSimilarityTests
 
         Assert.Equal(0, score);
     }
+
+    [Fact]
+    public void Compute_MergesGdpHeadlineVariants_AboveDefaultThreshold()
+    {
+        var score = TitleSimilarity.Compute(
+            "US economic growth slows to 1.5% in second quarter",
+            "US economic growth slows in second quarter, but domestic demand robust");
+
+        Assert.True(score >= 0.6, $"Expected GDP variants to merge, got {score}");
+    }
+
+    [Fact]
+    public void Compute_MergesTurkishBoEVariants_AboveDefaultThreshold()
+    {
+        var score = TitleSimilarity.Compute(
+            "İngiltere Merkez Bankası faizi sabit tuttu: Politika faizi yüzde 3,75'te",
+            "İngiltere Merkez Bankası, politika faizini yüzde 3,75'te sabit bıraktı");
+
+        Assert.True(score >= 0.6, $"Expected TR BoE variants to merge, got {score}");
+    }
 }

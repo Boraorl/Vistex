@@ -30,9 +30,8 @@ public sealed class RelatedCalendarEngine(
             return [];
         }
 
-        // Equity / BIST: no related calendar card in v1 — keep engine honest.
-        if (asset.Type is Domain.Enums.AssetType.Equity or Domain.Enums.AssetType.Bist
-            or Domain.Enums.AssetType.Index)
+        // Broad indices stay out of related cards; single-name equity/BIST can take USD macro.
+        if (asset.Type is Domain.Enums.AssetType.Index)
         {
             return [];
         }

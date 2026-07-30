@@ -13,11 +13,7 @@ public sealed record PortfolioTransactionDto(
     DateTimeOffset ExecutedAt,
     string? Note);
 
-/// <summary>
-/// An open position derived from the transaction ledger (average-cost method).
-/// Native fields are in the asset's own quote currency; *Base fields are converted
-/// to the portfolio's reporting currency (TRY) so mixed-currency holdings can be summed.
-/// </summary>
+/// <summary>An open position; native fields are in the asset's quote currency, *Base fields are converted to the reporting currency.</summary>
 public sealed record HoldingDto(
     string Symbol,
     string AssetName,
@@ -39,11 +35,7 @@ public sealed record HoldingDto(
     bool IsPriceStale,
     decimal FxRateToBase);
 
-/// <summary>
-/// One slice of an allocation breakdown. <see cref="Key"/> is generic on purpose — the
-/// same shape backs allocation by asset class ("Equity"), by symbol ("AAPL") and by
-/// quote currency ("USD"); only the grouping key changes.
-/// </summary>
+/// <summary>One slice of an allocation breakdown, grouped by class, symbol, or currency depending on caller.</summary>
 public sealed record AllocationSliceDto(
     string Key,
     decimal MarketValueBase,
@@ -67,12 +59,7 @@ public sealed record PortfolioSummaryDto(
 /// <summary>One point on the portfolio performance curve — total value at a point in time.</summary>
 public sealed record PortfolioPerformancePointDto(DateTimeOffset TimestampUtc, decimal TotalValueBase);
 
-/// <summary>
-/// <see cref="Coverage"/> is "Empty" when there are no transactions yet, "Partial" when the
-/// requested window couldn't be fully backed by real data (portfolio didn't exist that far
-/// back, or some segment had to fall back to a less-precise-but-still-real price source —
-/// see <see cref="PortfolioPerformanceService"/>), and "Full" otherwise.
-/// </summary>
+/// <summary>Coverage is "Empty" (no transactions), "Partial" (some fallback data used), or "Full".</summary>
 public sealed record PortfolioPerformanceDto(
     string Range,
     string BaseCurrency,

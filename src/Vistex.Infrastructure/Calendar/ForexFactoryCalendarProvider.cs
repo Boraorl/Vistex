@@ -8,11 +8,7 @@ using Vistex.Application.Calendar.Interfaces;
 
 namespace Vistex.Infrastructure.Calendar;
 
-/// <summary>
-/// Reads ForexFactory's free, public "this week" calendar feed — no API key,
-/// widely used by hobby trading tools. Cached briefly since "actual" values
-/// trickle in as releases happen through the day.
-/// </summary>
+/// <summary>Reads ForexFactory's public "this week" calendar feed; cached briefly since values trickle in during the day.</summary>
 public sealed class ForexFactoryCalendarProvider(
     HttpClient httpClient,
     IMemoryCache cache,
@@ -58,6 +54,7 @@ public sealed class ForexFactoryCalendarProvider(
                 var actual = NullIfBlank(e.Actual);
                 var surprise = EconomicSurpriseCalculator.Compare(actual, forecast);
                 var id = EconomicOccurrenceId.Build(currency, eventType, when, title);
+                var affected = EconomicEventTypeClassifier.InferAffectedSymbols(title, eventType);
 
                 events.Add(new EconomicEventDto(
                     id,
@@ -69,7 +66,8 @@ public sealed class ForexFactoryCalendarProvider(
                     surprise,
                     forecast,
                     previous,
-                    actual));
+                    actual,
+                    affected));
             }
 
             events.Sort((a, b) => a.When.CompareTo(b.When));

@@ -32,6 +32,28 @@ public static class CalendarEndpoints
             .WithOpenApi()
             .Produces(StatusCodes.Status200OK);
 
+        group.MapGet("/live-stream", async (
+                string title,
+                string? currency,
+                string? eventType,
+                ICalendarLiveStreamResolver resolver,
+                CancellationToken cancellationToken) =>
+            {
+                if (string.IsNullOrWhiteSpace(title))
+                {
+                    return Results.BadRequest(new { error = "title is required" });
+                }
+
+                var stream = await resolver.ResolveAsync(title, currency, eventType, cancellationToken);
+                return stream is null
+                    ? Results.Ok(new { data = (object?)null })
+                    : Results.Ok(new { data = stream });
+            })
+            .WithName("ResolveCalendarLiveStream")
+            .WithOpenApi()
+            .Produces(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status400BadRequest);
+
         return group;
     }
 }

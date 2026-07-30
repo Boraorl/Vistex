@@ -131,7 +131,7 @@ Sync: `AssetSyncService.EnsureCatalogAssetsAsync` ingest öncesi/yanında.
 | `TwelveDataBistProvider` | BIST |
 | `TwelveDataCommodityProvider` | Commodities |
 
-Ek: `FinnhubProfileProvider` (asset fundamentals lite), `CoinGeckoChartProvider` (crypto chart fallback).
+Ek: `FinnhubProfileProvider` (asset fundamentals lite), `CoinGeckoChartProvider` (crypto chart), `YahooHistoryChartProvider` (equity/FX/BIST/commodity history — real closes only; no synthetic fills).
 
 ### 4.3 Ingest akışı
 

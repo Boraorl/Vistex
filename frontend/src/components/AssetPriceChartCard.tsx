@@ -32,12 +32,7 @@ function formatTimeForRange(timestampMs: number, days: number): string {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-/**
- * Price + range-tabbed chart, with live stats over the selected window.
- * Used both inline on the asset detail page and (previously) inside the
- * chart modal — kept dependency-free of any dialog chrome so it drops into
- * either context.
- */
+/** Price + range-tabbed chart, with live stats over the selected window. */
 export function AssetPriceChartCard({ target }: Props) {
   const [days, setDays] = useState(7);
   const [points, setPoints] = useState<ChartPoint[] | null>(null);
@@ -62,8 +57,8 @@ export function AssetPriceChartCard({ target }: Props) {
         setPoints(null);
         setError(
           err instanceof ChartUnavailableError
-            ? "Historical chart isn't available for this asset class yet — free-tier providers don't expose it. Crypto charts are live."
-            : "Couldn't load chart data right now — try again in a moment.",
+            ? "Historical chart isn't available for this asset class yet."
+            : "Couldn't load chart data. Try again.",
         );
       })
       .finally(() => {

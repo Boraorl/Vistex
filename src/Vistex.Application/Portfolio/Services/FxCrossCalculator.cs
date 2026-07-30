@@ -1,20 +1,9 @@
 namespace Vistex.Application.Portfolio.Services;
 
-/// <summary>
-/// Pure TRY/USD/EUR cross-rate math shared by <see cref="PortfolioService"/> (live rates)
-/// and <see cref="PortfolioPerformanceService"/> (historical rates) — every catalog asset
-/// is quoted in either TRY or USD, so only these pairs are ever exercised in practice.
-/// Extracted so both services apply the exact same conversion rule regardless of whether
-/// the USDTRY/EURTRY inputs came from a live quote or a historical bucket.
-/// </summary>
+/// <summary>Pure TRY/USD/EUR cross-rate math shared by <see cref="PortfolioService"/> and <see cref="PortfolioPerformanceService"/>.</summary>
 public static class FxCrossCalculator
 {
-    /// <summary>
-    /// Resolves the multiplier that converts a value in <paramref name="quoteCurrency"/>
-    /// into <paramref name="baseCurrency"/>. Unknown/missing rates default to 1 (i.e. "no
-    /// conversion") defensively, so an unexpected quote currency or a not-yet-available
-    /// rate can never throw or corrupt totals.
-    /// </summary>
+    /// <summary>Resolves the multiplier converting a value from quoteCurrency to baseCurrency; defaults to 1 if unknown.</summary>
     public static decimal ResolveRateToBase(
         string quoteCurrency,
         string baseCurrency,

@@ -4,6 +4,10 @@ using Vistex.Domain.Enums;
 
 namespace Vistex.Application.Calendar.Rules;
 
+/// <summary>
+/// Central-bank rate decisions / policy prints.
+/// Named historically for Fed; currency-gated so BOJ/etc. do not score on BTCUSD.
+/// </summary>
 public sealed class FedRule : ICalendarRelevanceRule
 {
     public string Name => "FedRule";
@@ -15,13 +19,16 @@ public sealed class FedRule : ICalendarRelevanceRule
             return 0;
         }
 
-        var ccy = CalendarAssetProfiles.CurrencyCode(evt.Currency);
+        if (!CalendarAssetProfiles.IsMacroCurrencyFor(asset, evt.Currency))
+        {
+            return CalendarAssetProfiles.UsdRiskSpilloverPoints(asset, evt);
+        }
 
         return asset.Type switch
         {
-            AssetType.Forex when CalendarAssetProfiles.PrimaryCurrencies(asset).Contains(ccy) => 30,
-            AssetType.Forex => 0,
+            AssetType.Forex => 30,
             AssetType.Crypto => 30,
+            AssetType.Equity or AssetType.Bist => 18,
             AssetType.Commodity when CalendarAssetProfiles.IsMetalFamily(asset.Symbol) => 30,
             AssetType.Commodity when CalendarAssetProfiles.IsOilFamily(asset.Symbol) => 15,
             AssetType.Commodity => 12,

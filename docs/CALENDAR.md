@@ -219,7 +219,39 @@ Sonra **dondur**. Historical / DB / news join / AI yok (related asset engine har
 | 4 | **Currency rename** | DTO `Country` → `Currency` (doğruluk düzeltmesi) |
 | 5 | **Client filters** | Impact + Currency chips — client-side |
 | 6 | **Search** | Fed / CPI / GDP — client-side |
-| 7 | **Event Status** | `Upcoming` · `Live` (±5 dk) · `Released` — countdown ile birlikte; FE only |
+| 7 | **Event Status** | `Upcoming` · `Released` (+ soft `Just released` ~15 dk) — **YouTube ile karışmaz**; FE only |
+
+### Calendar UX polish
+
+| # | Item | Not |
+|---|------|-----|
+| 1 | **Day order** | Bugün + gelecek günler üstte; biten günler alta (`Earlier`) |
+| 2 | **Live Watch** | Ayrı **broadcast** katmanı (aşağıya bak) |
+
+### Event vs Broadcast (iki katman)
+
+Takvim satırı her zaman event bilgisini gösterir. Watch ayrı bir aksiyon.
+
+| Layer | Rozet / CTA | Kaynak |
+|-------|-------------|--------|
+| **Event** | `Upcoming` / `Released` (+ `Just released`) | FF `when` |
+| **Broadcast** | `Watch` (`available`) · `Live · Watch` (`on_air`) | Eligibility + soft window + YouTube probe |
+
+**Broadcast eligibility:** Speaks / press conference / FOMC press-style. **Hariç:** Monetary Policy Report/Summary, Bank Rate Votes, sayısal print’ler (`m/m`, `y/y`, …).
+
+**Soft / sticky timing (defaults):**
+
+| Param | Değer |
+|-------|-------|
+| Soft open | `when − 90 dk` (waiting room erken giriş OK) |
+| Soft close candidate | `when + 3 saat` |
+| Hard max | `when + 6 saat` (on-air değilse CTA kapanır) |
+| Post-end grace | 15 dk |
+| Sticky | `isLiveNow === true` → soft close aşılsa bile `on_air` |
+
+**Resolve + probe:** official Fed/ECB/BoE channel → gerekirse channel live video → YouTube Data API `liveStreamingDetails` (veya HTML). Response: `isLiveNow`, `scheduledStart`, `resolvedAt`. Listeye bulk probe yok; satır CTA soft-window ile, modal açıkken / hafif background (max 3) probe.
+
+**Persistence:** FE `localStorage` (`vistex:calendar-broadcast-v1`) occurrence id → embed + `lastOnAirAt`. Site kapanıp açılınca soft/sticky window içinde Watch geri gelir; probe doğrular.
 
 ### Sprint B — küçük intelligence ✅ Done
 
@@ -269,11 +301,18 @@ Provider sadece normalize DTO üretir; engine ForexFactory’ye bağımlı deği
 | `src/Vistex.Application/Calendar/Dtos/RelatedEconomicEventDto.cs` | Related DTO (+ Relevance, MatchedRules) |
 | `src/Vistex.Application/Calendar/Services/NullEconomicCalendarProvider.cs` | Test/noop |
 | `src/Vistex.Infrastructure/Calendar/ForexFactoryCalendarProvider.cs` | Feed + memory cache |
+| `src/Vistex.Application/Calendar/Services/BroadcastEligibility.cs` | Watch CTA eligibility |
+| `src/Vistex.Application/Calendar/Services/BroadcastWindow.cs` | Soft/sticky timing |
+| `src/Vistex.Application/Calendar/Services/OfficialLiveChannelCatalog.cs` | Fed/ECB/BoE channel map |
+| `src/Vistex.Infrastructure/Calendar/CalendarLiveStreamResolver.cs` | Resolve + live probe |
+| `src/Vistex.Application/Calendar/Dtos/LiveStreamDto.cs` | Embed + `isLiveNow` |
 | `src/Vistex.Api/Endpoints/CalendarEndpoints.cs` | REST |
 | `frontend/src/app/calendar/page.tsx` | Route |
 | `frontend/src/components/CalendarPage.tsx` | UI |
+| `frontend/src/components/CalendarLiveWatchModal.tsx` | In-app player + waiting-room hint |
+| `frontend/src/lib/liveWatch.ts` | FE eligibility / window / localStorage |
 | `frontend/src/components/AssetDetailPage.tsx` | Related events card |
-| `frontend/src/lib/api.ts` → `fetchEconomicCalendar` / `fetchRelatedCalendar` | Client |
+| `frontend/src/lib/api.ts` → `fetchEconomicCalendar` / `fetchRelatedCalendar` / `fetchCalendarLiveStream` | Client |
 
 ---
 

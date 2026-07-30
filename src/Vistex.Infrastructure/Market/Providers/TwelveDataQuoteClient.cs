@@ -22,7 +22,7 @@ internal static class TwelveDataRateGate
         try
         {
             var wait = _nextAllowedUtc - DateTimeOffset.UtcNow;
-            // Don't park the market worker for hours (daily credit cooldown) — fail fast.
+            // Fail fast instead of parking the worker for hours on a daily cooldown.
             if (wait > TimeSpan.FromMinutes(2))
             {
                 throw new InvalidOperationException(

@@ -152,12 +152,33 @@ public static class DependencyInjection
             .AddPolicyHandler(GetRetryPolicy());
         services.AddTransient<IEconomicCalendarProvider>(sp => sp.GetRequiredService<ForexFactoryCalendarProvider>());
 
+        services.Configure<YouTubeOptions>(configuration.GetSection(YouTubeOptions.SectionName));
+        services.AddHttpClient<CalendarLiveStreamResolver>(client =>
+            {
+                client.Timeout = TimeSpan.FromSeconds(20);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(
+                    "Mozilla/5.0 (compatible; Vistex/1.0; +https://github.com/Boraorl/Vistex)");
+            })
+            .AddPolicyHandler(GetRetryPolicy());
+        services.AddTransient<ICalendarLiveStreamResolver>(sp =>
+            sp.GetRequiredService<CalendarLiveStreamResolver>());
+
         services.AddHttpClient<FinnhubEquityProvider>(client =>
             {
                 client.BaseAddress = new Uri("https://finnhub.io/");
                 client.Timeout = TimeSpan.FromSeconds(20);
             })
             .AddPolicyHandler(GetRetryPolicy());
+
+        services.AddHttpClient<YahooHistoryChartProvider>(client =>
+            {
+                client.BaseAddress = new Uri("https://query1.finance.yahoo.com/");
+                client.Timeout = TimeSpan.FromSeconds(20);
+                client.DefaultRequestHeaders.UserAgent.ParseAdd(
+                    "Mozilla/5.0 (compatible; Vistex/1.0; +https://github.com/Boraorl/Vistex)");
+            })
+            .AddPolicyHandler(GetRetryPolicy());
+        services.AddTransient<IMarketHistoryChartProvider>(sp => sp.GetRequiredService<YahooHistoryChartProvider>());
 
         services.AddHttpClient<TwelveDataForexProvider>(client =>
             {
@@ -202,10 +223,9 @@ public static class DependencyInjection
 
         services.AddHttpClient<ArticleContentFetcher>(client =>
             {
-                // Article pages must feel snappy. Prefer failing over to the RSS
-                // summary quickly rather than retrying a slow/blocked publisher site.
+                // Prefer RSS summary over a slow article scrape.
                 client.Timeout = TimeSpan.FromSeconds(4);
-                // Browser-like UA — several publishers (Investing, WSJ) 403 bot UAs.
+                // Browser-like UA — some publishers 403 bot UAs.
                 client.DefaultRequestHeaders.UserAgent.ParseAdd(
                     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
             });
@@ -220,7 +240,7 @@ public static class DependencyInjection
 
     private static IAsyncPolicy<HttpResponseMessage> GetTwelveDataRetryPolicy()
     {
-        // Do not auto-retry 429 — shared rate gate already backs off; retries burn daily credits.
+        // No auto-retry on 429 — the shared rate gate already backs off.
         return HttpPolicyExtensions
             .HandleTransientHttpError()
             .WaitAndRetryAsync(1, _ => TimeSpan.FromSeconds(5));

@@ -21,7 +21,8 @@ public sealed record NewsArticleDto(
     decimal? CategoryConfidence = null,
     decimal? ImportanceConfidence = null,
     decimal? SentimentConfidence = null,
-    decimal? SourceReliability = null);
+    decimal? SourceReliability = null,
+    IReadOnlyList<string>? Symbols = null);
 
 public sealed record NewsArticleDetailDto(
     Guid Id,
@@ -40,7 +41,8 @@ public sealed record NewsArticleDetailDto(
     decimal? CategoryConfidence = null,
     decimal? ImportanceConfidence = null,
     decimal? SentimentConfidence = null,
-    decimal? SourceReliability = null);
+    decimal? SourceReliability = null,
+    IReadOnlyList<string>? Symbols = null);
 
 public sealed record NewsImpactDto(
     string Symbol,

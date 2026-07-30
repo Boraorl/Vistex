@@ -102,9 +102,17 @@ public static class NewsEndpoints
             .Produces(StatusCodes.Status404NotFound);
 
         group.MapPost("/ingest", async (
+                IHostEnvironment environment,
                 INewsIngestionService ingestionService,
                 CancellationToken cancellationToken) =>
             {
+                // NewsRefreshWorker handles ingest on a schedule. Manual trigger is
+                // Development-only so a public compose stack cannot be spam-scraped.
+                if (!environment.IsDevelopment())
+                {
+                    return Results.NotFound();
+                }
+
                 var result = await ingestionService.IngestAsync(cancellationToken);
                 return Results.Ok(new
                 {
@@ -115,7 +123,8 @@ public static class NewsEndpoints
             })
             .WithName("IngestNews")
             .WithOpenApi()
-            .Produces(StatusCodes.Status200OK);
+            .Produces(StatusCodes.Status200OK)
+            .Produces(StatusCodes.Status404NotFound);
 
         return group;
     }

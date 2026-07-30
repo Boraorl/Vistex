@@ -13,4 +13,5 @@ public sealed record EconomicEventDto(
     [property: JsonConverter(typeof(JsonStringEnumConverter))] EconomicSurprise? Surprise,
     string? Forecast,
     string? Previous,
-    string? Actual);
+    string? Actual,
+    IReadOnlyList<string>? AffectedSymbols = null);

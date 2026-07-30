@@ -24,7 +24,7 @@ const STOP_WORDS = new Set([
   "usdt",
 ]);
 
-/** Common headline aliases the ticker symbol alone won't catch. */
+/** Headline aliases beyond the ticker. */
 const ALIASES: Record<string, string[]> = {
   BTCUSD: ["bitcoin", "btc", "btc etf"],
   ETHUSD: ["ethereum", "ether", "eth"],
@@ -129,12 +129,7 @@ function scoreArticle(article: NewsArticle, needles: string[]): number {
   return score;
 }
 
-/**
- * Rank news for an asset detail page.
- * 1) Direct symbol / name / alias hits
- * 2) Soft fill from the same asset class so the section is rarely empty
- *    (RSS feeds rarely mention every BIST/FX ticker by code).
- */
+/** Ranks news for an asset detail page: direct symbol/name/alias hits, then asset-class fill. */
 export function findRelatedNews(
   articles: NewsArticle[],
   quote: Quote,
@@ -173,8 +168,7 @@ export function findRelatedNews(
     }
   }
 
-  // Soft fallback: asset-class keywords keep the section useful when the ticker
-  // itself never appears in English RSS headlines (common for BIST / FX pairs).
+  // Soft fallback: asset-class keywords when the ticker itself never appears.
   const classNeedles = CLASS_KEYWORDS[typeKey] ?? [];
   if (classNeedles.length > 0 && picked.length < take) {
     const classRanked = articles

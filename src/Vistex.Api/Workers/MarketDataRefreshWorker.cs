@@ -55,8 +55,7 @@ public sealed class MarketDataRefreshWorker(
         {
             var now = DateTimeOffset.UtcNow;
 
-            // Crypto + Finnhub can run in parallel; Twelve Data channels stay sequential
-            // so we don't pile 3 large quote pulls onto the same Basic-tier key/timeout.
+            // Crypto + Finnhub run in parallel; Twelve Data channels stay sequential.
             var fast = new List<Task>(2);
 
             if (now >= cryptoNext)

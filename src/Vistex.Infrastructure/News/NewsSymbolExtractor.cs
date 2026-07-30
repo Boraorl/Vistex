@@ -7,11 +7,29 @@ namespace Vistex.Infrastructure.News;
 
 /// <summary>
 /// Rule-based headline → symbol matcher. Aliases + ticker variants against a live asset catalog.
+/// Matches on word boundaries only — substring hits like "uni" inside "unit" are rejected.
 /// </summary>
 public sealed class NewsSymbolExtractor(INewsSymbolCatalog catalog) : INewsSymbolExtractor
 {
-    private static readonly Regex NonWord = new(@"[^a-z0-9\s./-]+", RegexOptions.Compiled);
+    // Keep letters (incl. Turkish) + digits; strip other punctuation to spaces.
+    private static readonly Regex NonWord = new(@"[^\p{L}\p{N}\s./-]+", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex MultiSpace = new(@"\s+", RegexOptions.Compiled);
+
+    /// <summary>
+    /// Common English words that must never match as a lone alias/token.
+    /// </summary>
+    private static readonly HashSet<string> AmbiguousTokens = new(StringComparer.OrdinalIgnoreCase)
+    {
+        // 3-letter
+        "uni", "near", "link", "dot", "ton", "apt", "all", "and", "are", "but", "buy", "can",
+        "cap", "few", "for", "gas", "has", "low", "new", "not", "now", "off", "oil", "old",
+        "one", "out", "pay", "per", "the", "two", "was", "you", "any", "big", "ai",
+        // 4+ letter English collisions with tickers / bases
+        "flow", "cash", "unit", "stock", "share", "shares", "bank", "bond", "bonds",
+        "rate", "rates", "fund", "funds",
+        "render", "maker", "token", "chain", "block", "trade", "market", "price",
+        "index", "money", "credit", "debit", "swap", "pool", "mint", "burn",
+    };
 
     public async Task<IReadOnlyList<SymbolExtractionHit>> ExtractAsync(
         string title,
@@ -49,21 +67,18 @@ public sealed class NewsSymbolExtractor(INewsSymbolCatalog catalog) : INewsSymbo
 
         foreach (var alias in entry.Aliases.OrderByDescending(a => a.Length))
         {
-            if (alias.Length < 3)
+            if (!ContainsPhrase(haystack, alias))
             {
                 continue;
             }
 
-            if (ContainsPhrase(haystack, alias))
-            {
-                Consider(best, symbol, 0.88m, NewsSymbolMatchTypes.Alias);
-                return;
-            }
+            Consider(best, symbol, 0.88m, NewsSymbolMatchTypes.Alias);
+            return;
         }
 
         var ticker = symbol.ToLowerInvariant();
         // Short tickers (NOW, LIN, …) collide with English words — require aliases.
-        if (ticker.Length >= 4 && ContainsTicker(haystack, ticker))
+        if (ticker.Length >= 4 && !AmbiguousTokens.Contains(ticker) && ContainsWord(haystack, ticker))
         {
             Consider(best, symbol, 0.95m, NewsSymbolMatchTypes.Ticker);
             return;
@@ -71,16 +86,13 @@ public sealed class NewsSymbolExtractor(INewsSymbolCatalog catalog) : INewsSymbo
 
         foreach (var variant in SymbolVariants(symbol))
         {
-            if (variant.Length < 4)
+            if (!ContainsPhrase(haystack, variant))
             {
                 continue;
             }
 
-            if (ContainsPhrase(haystack, variant) || ContainsTicker(haystack, variant))
-            {
-                Consider(best, symbol, 0.72m, NewsSymbolMatchTypes.Keyword);
-                return;
-            }
+            Consider(best, symbol, 0.72m, NewsSymbolMatchTypes.Keyword);
+            return;
         }
 
         var name = Normalize(entry.Name);
@@ -111,6 +123,9 @@ public sealed class NewsSymbolExtractor(INewsSymbolCatalog catalog) : INewsSymbo
         return MultiSpace.Replace(lower, " ").Trim();
     }
 
+    /// <summary>
+    /// Whole-word / consecutive-token match. Rejects substring hits ("uni" ⊂ "unit").
+    /// </summary>
     private static bool ContainsPhrase(string haystack, string phrase)
     {
         var needle = Normalize(phrase);
@@ -119,25 +134,82 @@ public sealed class NewsSymbolExtractor(INewsSymbolCatalog catalog) : INewsSymbo
             return false;
         }
 
-        return haystack.Contains(needle, StringComparison.Ordinal);
+        var words = needle.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+        {
+            return false;
+        }
+
+        if (words.Length == 1)
+        {
+            return IsUsableToken(words[0]) && ContainsWord(haystack, words[0]);
+        }
+
+        // Multi-word aliases ("koç holding", "near protocol") — consecutive tokens only.
+        foreach (var word in words)
+        {
+            if (word.Length < 2)
+            {
+                return false;
+            }
+        }
+
+        var hayWords = haystack.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; i <= hayWords.Length - words.Length; i++)
+        {
+            var match = true;
+            for (var j = 0; j < words.Length; j++)
+            {
+                if (!hayWords[i + j].Equals(words[j], StringComparison.OrdinalIgnoreCase))
+                {
+                    match = false;
+                    break;
+                }
+            }
+
+            if (match)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
-    private static bool ContainsTicker(string haystack, string ticker)
+    private static bool IsUsableToken(string token)
     {
-        var pattern = $@"(^|[^a-z0-9]){Regex.Escape(ticker)}([^a-z0-9]|$)";
+        if (token.Length < 3)
+        {
+            return false;
+        }
+
+        if (AmbiguousTokens.Contains(token))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool ContainsWord(string haystack, string token)
+    {
+        var pattern = $@"(^|[^\p{{L}}\p{{N}}]){Regex.Escape(token)}([^\p{{L}}\p{{N}}]|$)";
         return Regex.IsMatch(haystack, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     private static IEnumerable<string> SymbolVariants(string symbol)
     {
         var lower = symbol.ToLowerInvariant();
-        yield return lower;
 
         foreach (var suffix in new[] { "usdt", "usd", "eur", "try", "btc", "eth" })
         {
             if (lower.EndsWith(suffix, StringComparison.Ordinal) && lower.Length > suffix.Length + 1)
             {
-                yield return lower[..^suffix.Length];
+                var bas = lower[..^suffix.Length];
+                if (IsUsableToken(bas))
+                {
+                    yield return bas;
+                }
             }
         }
 

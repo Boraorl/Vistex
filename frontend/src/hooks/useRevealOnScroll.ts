@@ -10,16 +10,16 @@ type Options = {
 };
 
 /**
- * Toggles visibility from scroll position: elements fade/slide in when they enter
- * the viewport and fade back out when they leave — so scrolling up "un-builds"
- * sections the same way scrolling down reveals them.
+ * One-shot scroll reveal: fades/slides in when the element enters the viewport,
+ * then stays visible. Re-hiding on leave caused white flashes during fast scroll
+ * (especially on light theme where the page background shows through).
  *
  * Respects prefers-reduced-motion by keeping `visible: true` always.
  */
 export function useRevealOnScroll<T extends HTMLElement>(
   options: Options = {},
 ): { ref: React.RefObject<T | null>; visible: boolean } {
-  const { threshold = 0.12, rootMargin = "0px 0px -40px 0px" } = options;
+  const { threshold = 0.08, rootMargin = "0px 0px -24px 0px" } = options;
   const ref = useRef<T | null>(null);
   const [visible, setVisible] = useState(false);
 
@@ -41,7 +41,11 @@ export function useRevealOnScroll<T extends HTMLElement>(
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          setVisible(entry.isIntersecting);
+          if (!entry.isIntersecting) {
+            continue;
+          }
+          setVisible(true);
+          observer.unobserve(entry.target);
         }
       },
       { threshold, rootMargin },
